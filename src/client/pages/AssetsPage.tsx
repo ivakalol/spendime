@@ -14,6 +14,7 @@ import {
 } from '../components/ui';
 import { decimalToChartNumber } from '../utils/chartAdapter';
 import { browserTimezone, formatInTimezone, localInputNow, todayInTimezone, zonedInputToIso } from '../utils/dateTime';
+import { DEFAULT_TIMEZONE } from '../../shared/timezone';
 import { decimalSign, formatMoney, formatPercent, moneyInputValue } from '../utils/money';
 import { useLanguage } from '../i18n';
 
@@ -75,7 +76,7 @@ function AssetDetail({ asset, onClose }: { asset: Asset; onClose: () => void }) 
   const valuations = useAssetValuations(asset.id);
   const accounts = useAccounts(false);
   const me = useMe();
-  const timezone = me.data?.timezone ?? browserTimezone();
+  const timezone = me.data?.timezone ?? browserTimezone() ?? DEFAULT_TIMEZONE;
   const addContribution = useAddContribution(asset.id);
   const addValuation = useAddValuation(asset.id);
   const archive = useArchiveAsset();

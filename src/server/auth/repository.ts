@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { DEFAULT_TIMEZONE } from '../../shared/timezone.js';
 import { withTransaction } from '../db/transactions.js';
 import type { AuthenticatedSession, SafeUser } from './types.js';
 
@@ -42,10 +43,10 @@ const SAFE_USER_COLUMNS = `
 export async function registerUser(pool: pg.Pool, input: RegisterInput): Promise<SafeUser> {
   return withTransaction(pool, async (client) => {
     const userResult = await client.query<SafeUser>(
-      `INSERT INTO users (email, display_name)
-       VALUES ($1, $2)
+      `INSERT INTO users (email, display_name, timezone)
+       VALUES ($1, $2, $3)
        RETURNING ${SAFE_USER_COLUMNS}`,
-      [input.email, input.displayName],
+      [input.email, input.displayName, DEFAULT_TIMEZONE],
     );
     const user = userResult.rows[0];
     if (!user) throw new Error('User insert did not return a row');

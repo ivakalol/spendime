@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEZONE } from '../../shared/timezone';
 import { interfaceLocale } from '../i18n';
 export function formatInTimezone(value: string, timezone: string, options: Intl.DateTimeFormatOptions = {}): string {
   return new Intl.DateTimeFormat(interfaceLocale(), { timeZone: timezone, dateStyle: 'medium', timeStyle: 'short', ...options }).format(new Date(value));
@@ -20,10 +21,20 @@ export function toZonedLocalInput(value: string, timezone: string): string {
     parts.find((part) => part.type === kind)?.value ?? '';
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
 }
-export function localInputNow(timezone = browserTimezone()): string {
+export function localInputNow(timezone = browserTimezone() ?? DEFAULT_TIMEZONE): string {
   return toZonedLocalInput(new Date().toISOString(), timezone);
 }
-export function browserTimezone(): string { return Intl.DateTimeFormat().resolvedOptions().timeZone; }
+export function browserTimezone(): string | undefined {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (!timezone) return undefined;
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: timezone });
+    return timezone;
+  } catch (error) {
+    if (error instanceof RangeError) return undefined;
+    throw error;
+  }
+}
 export function addCalendarDays(date: string, days: number): string {
   const value = new Date(`${date}T12:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);

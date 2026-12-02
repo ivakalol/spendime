@@ -46,7 +46,7 @@ describe('authentication API with PostgreSQL', () => {
       .send({ email: `  ${emailA.toUpperCase()}  `, password, displayName: 'Test A' })
       .expect(201);
 
-    expect(response.body.data.user).toMatchObject({ email: emailA, displayName: 'Test A' });
+    expect(response.body.data.user).toMatchObject({ email: emailA, displayName: 'Test A', timezone: 'Europe/Sofia' });
     expect(response.body.data.user).not.toHaveProperty('password_hash');
     userAId = response.body.data.user.id;
 

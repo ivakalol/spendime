@@ -9,6 +9,7 @@ import { Button, ErrorState, Field, FormError, Input, Modal, Select } from '../c
 import { ScrollRail } from '../components/ScrollRail';
 import { useLanguage } from '../i18n';
 import { browserTimezone, localInputNow, zonedInputToIso } from '../utils/dateTime';
+import { DEFAULT_TIMEZONE } from '../../shared/timezone';
 
 const modes: Array<{ value: TransactionKind | 'amortized' | 'lending'; label: string; icon: typeof ArrowUpRight }> = [
   { value: 'expense', label: 'Expense', icon: ArrowUpRight }, { value: 'income', label: 'Income', icon: ArrowDownLeft },
@@ -26,6 +27,7 @@ export function QuickAdd({ open, onClose, reimbursing }: { open: boolean; onClos
   const assets = useAssets(false);
   const liabilities = useLiabilities(false);
   const me = useMe();
+  const timezone = browserTimezone() ?? DEFAULT_TIMEZONE;
   const mutation = useCreateTransaction();
   const [mode, setMode] = useState<(typeof modes)[number]['value']>(reimbursing ? 'reimbursement' : 'expense');
   const [invalidRepayment, setInvalidRepayment] = useState(true);
@@ -39,7 +41,7 @@ export function QuickAdd({ open, onClose, reimbursing }: { open: boolean; onClos
   const [original, setOriginal] = useState(reimbursing?.id ?? '');
   const [asset, setAsset] = useState('');
   const [liability, setLiability] = useState('');
-  const [when, setWhen] = useState(() => localInputNow(me.data?.timezone ?? browserTimezone()));
+  const [when, setWhen] = useState(() => localInputNow(timezone));
   const [description, setDescription] = useState(reimbursing?.description ?? reimbursing?.merchant ?? '');
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
@@ -58,7 +60,7 @@ export function QuickAdd({ open, onClose, reimbursing }: { open: boolean; onClos
     // A type switch must not submit an invisible, incompatible category selection.
     if (categories.data && category && !categoryOptions.some(item => item.id === category)) setCategory('');
   }, [categories.data, categoryOptions, category]);
-  useEffect(() => { if (open) { setWhen(localInputNow(me.data?.timezone ?? browserTimezone())); mutation.reset(); } }, [open, me.data?.timezone]);
+  useEffect(() => { if (open) { setWhen(localInputNow(timezone)); mutation.reset(); } }, [open, timezone]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -80,7 +82,7 @@ export function QuickAdd({ open, onClose, reimbursing }: { open: boolean; onClos
       recurringRuleId: null,
       amount,
       currency,
-      occurredAt: zonedInputToIso(when, me.data?.timezone ?? browserTimezone()),
+      occurredAt: zonedInputToIso(when, timezone),
       description: description || null,
       merchant: null,
       amortizationStart: mode === 'amortized' ? start : null,
@@ -115,7 +117,7 @@ export function QuickAdd({ open, onClose, reimbursing }: { open: boolean; onClos
       {mode === 'liability_payment' && <Field label="Liability"><Select disabled={liabilities.isPending || (liabilities.isError && !liabilities.data)} value={liability} onChange={(event) => setLiability(event.target.value)} required><option value="">{t("Choose liability")}</option>{liabilities.data?.filter((item) => item.currency === currency && item.status === 'active').map((item) => <option translate="no" key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>}
       {['expense', 'income', 'refund', 'amortized', 'asset_purchase', 'liability_payment'].includes(mode) && <Field label="Category" hint={mode === 'reimbursement' ? 'The category labels this repayment. Linked expenses keep their own categories.' : 'What kind of spending or income was this? Optional, but useful for your spending breakdown.'}><Select disabled={categories.isPending || (categories.isError && !categories.data)} value={category} onChange={(event) => setCategory(event.target.value)}><option value="">{t("Uncategorized")}</option>{categoryOptions.map((item) => <option translate="no" key={item.id} value={item.id}>{categoryLabel(item,t)}</option>)}</Select></Field>}
       {mode === 'amortized' && <div className="rounded-2xl border border-amber-200/60 bg-amber-50/80 p-4 shadow-sm"><Field label="Expected use (days)" hint="Your balance and spending include the full price today. The daily cost is also spread over the days you use it."><Input type="number" inputMode="numeric" min="1" max="36500" value={days} onChange={(event) => setDays(event.target.value)} required /></Field></div>}
-      <Field label={`${t('Date & time')} · ${me.data?.timezone ?? ''}`} hint={me.data?.timezone !== browserTimezone() ? t('Your device is in {timezone}; this entry uses your profile timezone.', {timezone: browserTimezone()}) : undefined}><Input type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required /></Field>
+      <Field label={`${t('Date & time')} · ${timezone}`}><Input type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required /></Field>
       <Field label="Note" hint="Optional"><Input value={description} maxLength={2000} onChange={(event) => setDescription(event.target.value)} placeholder="What was this for?" /></Field>
       {accounts.isSuccess && activeAccounts.length === 0 && <p className="rounded-2xl border border-amber-200/60 bg-amber-50 p-3 text-sm text-amber-900">{t('Create a money account before adding an entry.')}</p>}
       <FormError error={mutation.error} />

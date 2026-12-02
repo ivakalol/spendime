@@ -303,7 +303,6 @@ export const bulgarianMessages: Readonly<Record<string, string>> = {
   "Entry type": "Тип запис",
   "Asset buy": "Покупка на актив",
   "Debt payment": "Плащане на дълг",
-  "Your device is in {timezone}; this entry uses your profile timezone.": "Устройството ви е в {timezone}; записът използва часовата зона на профила.",
   "Create a money account before adding an entry.": "Създайте парична сметка, преди да добавите запис.",
   "Password credentials are ready to coexist with future Google sign-in.": "Входът с парола е подготвен да работи и с бъдещ вход чрез Google.",
   "Sign out of Spendime?": "Изход от Spendime?",

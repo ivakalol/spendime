@@ -2,6 +2,7 @@ import { CalendarDays, Check, Globe2, Save, ShieldCheck, UserRound } from 'lucid
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { budgetMonthWindow } from '../../shared/budgetMonth';
+import { DEFAULT_TIMEZONE } from '../../shared/timezone';
 import { useMe, useSavePreferences } from '../api/queries';
 import { CurrencySelect } from '../components/CurrencySelect';
 import { Button, Card, ErrorState, Field, FormError, Input, LoadingState, PageHeader, Select } from '../components/ui';
@@ -12,7 +13,7 @@ export default function SettingsPage() {
   const me = useMe(), save = useSavePreferences();
   const { language, setLanguage, t } = useLanguage();
   const [currency, setCurrency] = useState('EUR');
-  const [timezone, setTimezone] = useState('UTC');
+  const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
   const [customMonthEnabled, setCustomMonthEnabled] = useState(false);
   const [monthStartDay, setMonthStartDay] = useState(1);
   const switchId = useId(), hintId = useId();
@@ -28,7 +29,8 @@ export default function SettingsPage() {
   if (me.isError) return <ErrorState error={me.error} retry={() => me.refetch()} />;
   // Keep the preview usable while someone is typing an incomplete timezone.
   let today: string;
-  try { today = todayInTimezone(timezone); } catch { today = todayInTimezone(me.data?.timezone ?? 'UTC'); }
+  try { today = todayInTimezone(timezone); } catch { today = todayInTimezone(me.data?.timezone ?? DEFAULT_TIMEZONE); }
+  const deviceTimezone = browserTimezone();
   const preview = budgetMonthWindow(today, monthStartDay);
   const date = (value: string) => new Intl.DateTimeFormat(language === 'bg' ? 'bg-BG' : 'en-US', {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
@@ -52,9 +54,9 @@ export default function SettingsPage() {
             <Input list="timezones" value={timezone} onChange={event => { setTimezone(event.target.value); save.reset(); }} required />
             <datalist id="timezones"><option value="UTC" />{Intl.supportedValuesOf('timeZone').map(zone => <option key={zone} value={zone} />)}</datalist>
           </Field>
-          <Button type="button" variant="secondary" className="w-full whitespace-normal text-left" onClick={() => { setTimezone(browserTimezone()); save.reset(); }}>
-            <Globe2 className="size-4" />{t('Use device timezone')} · {browserTimezone()}
-          </Button>
+          {deviceTimezone && <Button type="button" variant="secondary" className="w-full whitespace-normal text-left" onClick={() => { setTimezone(deviceTimezone); save.reset(); }}>
+            <Globe2 className="size-4" />{t('Use device timezone')} · {deviceTimezone}
+          </Button>}
           <div className={`rounded-2xl border p-4 transition-colors ${customMonthEnabled ? 'border-accent/30 bg-accent/[.055]' : 'border-brand/10 bg-brand/[.025]'}`}>
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
