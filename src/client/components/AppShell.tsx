@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CalendarClock, CircleDollarSign, Landmark, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, Settings, Shapes, WalletCards } from 'lucide-react';
+import { BarChart3, CalendarClock, CircleDollarSign, FolderOpen, Landmark, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, Settings, Shapes, WalletCards } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api/client';
@@ -9,7 +9,7 @@ import { useLanguage } from '../i18n';
 import { Button, FormError, Modal } from './ui';
 
 const primary = [{ to: '/app', label: 'Home', icon: LayoutDashboard, end: true }, { to: '/app/transactions', label: 'Transactions', icon: ReceiptText }, { to: '/app/accounts', label: 'Accounts', icon: WalletCards }];
-const secondary = [{ to: '/app/assets', label: 'Assets', icon: BarChart3 }, { to: '/app/banking', label: 'Banking', icon: Landmark }, { to: '/app/liabilities', label: 'Debts & loans', icon: Landmark }, { to: '/app/recurring', label: 'Regular payments', icon: CalendarClock }, { to: '/app/categories', label: 'Categories', icon: Shapes }, { to: '/app/settings', label: 'Settings', icon: Settings }];
+const secondary = [{ to: '/app/projects', label: 'Projects', icon: FolderOpen }, { to: '/app/assets', label: 'Assets', icon: BarChart3 }, { to: '/app/banking', label: 'Banking', icon: Landmark }, { to: '/app/liabilities', label: 'Debts & loans', icon: Landmark }, { to: '/app/recurring', label: 'Regular payments', icon: CalendarClock }, { to: '/app/categories', label: 'Categories', icon: Shapes }, { to: '/app/settings', label: 'Settings', icon: Settings }];
 type NavigationItem = (typeof primary)[number] | (typeof secondary)[number];
 
 function NavItem({ item, onClick, light = false }: { item: NavigationItem; onClick?: () => void; light?: boolean }) {
@@ -36,7 +36,7 @@ export function AppShell() {
     <aside className="app-sidebar fixed inset-y-0 left-0 hidden w-[268px] flex-col overflow-hidden bg-brand px-4 safe-top safe-bottom lg:flex">
       <div aria-hidden="true" className="pointer-events-none absolute -right-28 -top-20 size-72 rounded-full border border-white/[.06] bg-white/[.025]" />
       <div className="relative mb-8 flex items-center gap-3 px-2 text-lg font-bold tracking-tight text-white"><span className="grid size-11 place-items-center rounded-2xl bg-white/10 shadow-inner ring-1 ring-white/10"><CircleDollarSign /></span>Spendime</div>
-      <Button variant="secondary" className="mb-4 bg-white/10 text-white hover:bg-white/20" onClick={()=>setQuick(true)}><Plus className="size-4"/>{t("Add transaction")}</Button><nav className="relative grid gap-1" aria-label={t("Primary navigation")}><p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white/70">{t("Everyday money")}</p>{primary.map((item) => <NavItem key={item.to} item={item} />)}<p className="mt-5 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white/70">{t("Organize & plan")}</p>{visibleSecondary.map((item) => <NavItem key={item.to} item={item} />)}</nav>
+      <Button variant="secondary" className="mb-4 bg-white/10 text-white hover:bg-white/20" onClick={()=>setQuick(true)}><Plus className="size-4"/>{t("Add transaction")}</Button><nav className="relative mb-3 grid min-h-0 gap-1 overflow-y-auto" aria-label={t("Primary navigation")}><p className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white/70">{t("Everyday money")}</p>{primary.map((item) => <NavItem key={item.to} item={item} />)}<p className="mt-5 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-white/70">{t("Organize & plan")}</p>{visibleSecondary.map((item) => <NavItem key={item.to} item={item} />)}</nav>
       <div className="relative mt-auto rounded-2xl border border-white/[.08] bg-white/[.06] p-3.5 text-white shadow-inner"><p className="truncate text-sm font-semibold">{me.data?.displayName}</p><p className="mt-0.5 truncate text-xs text-white/70">{me.data?.email}</p><Button variant="danger" onClick={requestLogout} className="logout-button mt-3 w-full"><LogOut className="size-4" />{t("Sign out")}</Button></div>
     </aside>
     <a href="#main-content" className="skip-link">{t("Skip to content")}</a>

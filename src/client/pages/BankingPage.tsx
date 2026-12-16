@@ -33,7 +33,7 @@ export default function BankingPage() {
   const institutions=useQuery({queryKey:['banking','institutions',country],queryFn:()=>get<Institution[]>(`/api/banking/institutions?country=${country}`),retry:false});
   const connections=useQuery({queryKey:['banking','connections'],queryFn:()=>get<Connection[]>('/api/banking/connections'),refetchInterval:30_000,retry:false});
   const accounts=useAccounts(false);
-  const refresh=async()=>{await Promise.all([qc.invalidateQueries({queryKey:['banking']}),qc.invalidateQueries({queryKey:keys.accounts}),qc.invalidateQueries({queryKey:keys.transactions}),qc.invalidateQueries({queryKey:keys.dashboard})]);};
+  const refresh=async()=>{await Promise.all([qc.invalidateQueries({queryKey:['banking']}),qc.invalidateQueries({queryKey:keys.accounts}),qc.invalidateQueries({queryKey:keys.transactions}),qc.invalidateQueries({queryKey:keys.dashboard}),qc.invalidateQueries({queryKey:keys.projects})]);};
   const connect=useMutation({mutationFn:(bank:Institution)=>post<{authorizationUrl:string}>('/api/banking/connections',{country:bank.country,name:bank.name}),onSuccess:(value)=>{location.assign(value.authorizationUrl);}});
   const renew=useMutation({mutationFn:(id:string)=>post<{authorizationUrl:string}>(`/api/banking/connections/${id}/renew`),onSuccess:(value)=>{location.assign(value.authorizationUrl);}});
   // Even a failed sync changes its retry schedule and may stage bank history.

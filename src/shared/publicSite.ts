@@ -1,6 +1,6 @@
 /** Public, implementation-verified content only. Never import account or finance data here. */
 export const publicOrigin = 'https://spendime.ivaylo.tech';
-export const appModules = ['transactions', 'accounts', 'categories', 'assets', 'liabilities', 'recurring', 'settings', 'banking', 'banking/reconciliation'] as const;
+export const appModules = ['transactions', 'accounts', 'categories', 'projects', 'assets', 'liabilities', 'recurring', 'settings', 'banking', 'banking/reconciliation'] as const;
 export type Guide = {
   slug: string; title: string; description: string; group: 'Start here' | 'Everyday money' | 'Plan ahead' | 'Banking';
   minutes: number; level: 'Beginner' | 'Intermediate'; appPath: string; preview: 'dashboard' | 'transactions' | 'accounts' | 'planning';

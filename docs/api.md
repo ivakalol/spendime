@@ -228,6 +228,25 @@ Intervals support `day`, `week`, `month`, and `year`, with positive
 transactions. Rules are templates only: Step 4 adds no cron job, worker, queue,
 or automatic transaction generation.
 
+## Project budgets
+
+- `GET /api/projects` lists owned projects, including archived projects.
+- `POST /api/projects` accepts a `name`, positive decimal-string `budget`,
+  and `currency`. The chosen currency is fixed for that project.
+- `GET /api/projects/:id` returns the lifetime summary.
+- `PATCH /api/projects/:id` accepts `name`, `budget`, or `isArchived`.
+- `GET /api/projects/:id/entries?limit=25&offset=0` lists linked transactions
+  with gross, refunded, reimbursed, and net amounts.
+- `PUT /api/projects/transactions/:transactionId` sets `projectId` or unlinks
+  with `{ "projectId": null }`. Each transaction has at most one project.
+
+Project spending uses the full purchase amount less active matched bank
+refunds and the expense's share of linked reimbursements. Assign separately
+recorded refunds to the project to include them. Voids and conversions to
+non-spending remove the link. Moving a purchase also moves its matched
+credits in project spending. Archived projects retain their links and allow
+unlinking. Budget changes and project links do not write ledger amounts.
+
 ## Dashboard analytics
 
 `GET /api/dashboard?timeframe=monthly&anchor=2026-01-15`

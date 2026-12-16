@@ -20,6 +20,7 @@ const Dashboard = lazy(() => import('../pages/DashboardPage'));
 const Transactions = lazy(() => import('../pages/TransactionsPage'));
 const Accounts = lazy(() => import('../pages/AccountsPage'));
 const Categories = lazy(() => import('../pages/CategoriesPage'));
+const Projects = lazy(() => import('../pages/ProjectsPage'));
 const Assets = lazy(() => import('../pages/AssetsPage'));
 const Liabilities = lazy(() => import('../pages/LiabilitiesPage'));
 const Recurring = lazy(() => import('../pages/RecurringPage'));
@@ -87,6 +88,7 @@ export function App() {
       <Route path="banking" element={<BankingRoute><Banking /></BankingRoute>} />
       <Route path="banking/reconciliation" element={<BankingRoute><BankingReconciliation /></BankingRoute>} />
       <Route path="categories" element={<Categories />} />
+      <Route path="projects" element={<Projects />} />
       <Route path="assets" element={<Assets />} />
       <Route path="liabilities" element={<Liabilities />} />
       <Route path="recurring" element={<Recurring />} />

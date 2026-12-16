@@ -11,6 +11,7 @@ import { createAuthRouter } from './routes/auth.js';
 import { createAccountsRouter } from './domains/accounts/routes.js';
 import { createAssetsRouter } from './domains/assets/routes.js';
 import { createCategoriesRouter } from './domains/categories/routes.js';
+import { createProjectsRouter } from './domains/projects/routes.js';
 import { createDashboardRouter } from './domains/dashboard/routes.js';
 import { createLiabilitiesRouter } from './domains/liabilities/routes.js';
 import { createRecurringRulesRouter } from './domains/recurring/routes.js';
@@ -70,6 +71,7 @@ export function createApp(pool: pg.Pool, config: AppConfig, bankingProvider?: Ba
   app.use('/api', (request, response, next) => ['GET','HEAD','OPTIONS'].includes(request.method) ? next() : requireSameOrigin(config)(request,response,next));
   app.use('/api/accounts', createAccountsRouter(pool));
   app.use('/api/categories', createCategoriesRouter(pool));
+  app.use('/api/projects', createProjectsRouter(pool));
   app.use('/api/transactions', createTransactionsRouter(pool));
   app.use('/api/assets', createAssetsRouter(pool));
   app.use('/api/liabilities', createLiabilitiesRouter(pool));

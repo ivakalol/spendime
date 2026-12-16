@@ -36,6 +36,31 @@ export interface Transaction {
   reimbursedAmount?: string;
   netExpenseAmount?: string;
   categoryLocked?: boolean;
+  projectId?: string | null;
+  projectName?: string | null;
+  refundMatchedToExpense?: boolean;
+}
+export interface ProjectInput { name: string; budget: DecimalString; currency: CurrencyCode }
+export interface Project extends ProjectInput {
+  id: string;
+  isArchived: boolean;
+  spent: DecimalString;
+  remaining: DecimalString;
+  refundTotal: DecimalString;
+  reimbursementTotal: DecimalString;
+  entryCount: number;
+}
+export interface ProjectEntry {
+  id: string;
+  kind: 'expense' | 'refund';
+  currency: CurrencyCode;
+  occurredAt: string;
+  description: string | null;
+  merchant: string | null;
+  amount: DecimalString;
+  refundAmount: DecimalString;
+  reimbursedAmount: DecimalString;
+  netAmount: DecimalString;
 }
 export interface Asset {
   id: string; name: string; classification: 'depreciating' | 'appreciating' | 'custom'; currency: string;

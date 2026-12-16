@@ -262,6 +262,19 @@ docker compose up -d --build
 
 Do not use the reset command on a production database without a verified backup.
 
+## Project budgets
+
+Before deploying project budgets on an existing volume, apply any missing
+numbered migrations through `014_money_lent.sql`, then run:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < database/init/015_project_budgets.sql
+```
+
+Run the migration as the schema owner so the existing default grants apply.
+The app's startup checks require both project tables to have row-level security.
+Fresh Compose volumes apply the migration during initialization.
+
 ## Resource budget
 
 For an existing installation, apply the additive bank history cutoff migration

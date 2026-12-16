@@ -33,7 +33,8 @@ export async function assertSafeRuntimeRole(pool: pg.Pool): Promise<void> {
             'accounts', 'categories', 'assets', 'asset_valuations',
             'liabilities', 'recurring_rules', 'transactions', 'asset_contributions',
             'bank_connections', 'bank_auth_attempts', 'bank_account_links',
-            'bank_transactions', 'bank_category_rules', 'bank_transfer_pairs', 'bank_refund_links', 'bank_ai_preferences'
+            'bank_transactions', 'bank_category_rules', 'bank_transfer_pairs', 'bank_refund_links', 'bank_ai_preferences',
+            'projects', 'project_transactions'
           )
           AND pg_get_userbyid(c.relowner) = current_user
       ) AS owns_protected_tables,
@@ -45,7 +46,8 @@ export async function assertSafeRuntimeRole(pool: pg.Pool): Promise<void> {
             'accounts', 'categories', 'assets', 'asset_valuations',
             'liabilities', 'recurring_rules', 'transactions', 'asset_contributions',
             'bank_connections', 'bank_auth_attempts', 'bank_account_links',
-            'bank_transactions', 'bank_category_rules', 'bank_transfer_pairs', 'bank_refund_links', 'bank_ai_preferences'
+            'bank_transactions', 'bank_category_rules', 'bank_transfer_pairs', 'bank_refund_links', 'bank_ai_preferences',
+            'projects', 'project_transactions'
           )
       ) AS protected_table_count,
       (
@@ -57,7 +59,8 @@ export async function assertSafeRuntimeRole(pool: pg.Pool): Promise<void> {
             'accounts', 'categories', 'assets', 'asset_valuations',
             'liabilities', 'recurring_rules', 'transactions', 'asset_contributions',
             'bank_connections', 'bank_auth_attempts', 'bank_account_links',
-            'bank_transactions', 'bank_category_rules', 'bank_transfer_pairs', 'bank_refund_links', 'bank_ai_preferences'
+            'bank_transactions', 'bank_category_rules', 'bank_transfer_pairs', 'bank_refund_links', 'bank_ai_preferences',
+            'projects', 'project_transactions'
           )
       ) AS rls_enabled_count
     FROM pg_roles r WHERE r.rolname = current_user
@@ -69,8 +72,8 @@ export async function assertSafeRuntimeRole(pool: pg.Pool): Promise<void> {
     role.is_superuser ||
     role.bypasses_rls ||
     role.owns_protected_tables ||
-    role.protected_table_count !== 16 ||
-    role.rls_enabled_count !== 16
+    role.protected_table_count !== 18 ||
+    role.rls_enabled_count !== 18
   ) {
     throw new Error(
       'Unsafe database configuration: runtime role or protected-table RLS checks failed',

@@ -34,6 +34,12 @@ services:
       - ./database/init/007_bank_history_cutoff.sql:/docker-entrypoint-initdb.d/007_bank_history_cutoff.sql:ro
       - ./database/init/008_automatic_bank_ingestion.sql:/docker-entrypoint-initdb.d/008_automatic_bank_ingestion.sql:ro
       - ./database/init/009_budget_month.sql:/docker-entrypoint-initdb.d/009_budget_month.sql:ro
+      - ./database/init/010_category_order.sql:/docker-entrypoint-initdb.d/010_category_order.sql:ro
+      - ./database/init/011_reimbursements.sql:/docker-entrypoint-initdb.d/011_reimbursements.sql:ro
+      - ./database/init/012_linked_reimbursements.sql:/docker-entrypoint-initdb.d/012_linked_reimbursements.sql:ro
+      - ./database/init/013_split_reimbursements.sql:/docker-entrypoint-initdb.d/013_split_reimbursements.sql:ro
+      - ./database/init/014_money_lent.sql:/docker-entrypoint-initdb.d/014_money_lent.sql:ro
+      - ./database/init/015_project_budgets.sql:/docker-entrypoint-initdb.d/015_project_budgets.sql:ro
     ports:
       - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432"
     healthcheck:

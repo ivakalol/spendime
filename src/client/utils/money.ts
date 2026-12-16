@@ -23,15 +23,25 @@ function parts(value: string, fractionDigits = 2) {
   return { negative: negative && (whole !== '0' || /[1-9]/.test(fraction)), whole, fraction };
 }
 
-export function formatMoney(value: string | null | undefined, currency = 'EUR', locale?: string): string {
+export function formatMoney(value: string | null | undefined, currency = 'EUR', locale?: string, preservePrecision = false): string {
   const safe = value ?? '0';
   const resolvedLocale = locale ?? interfaceLocale();
-  const formatter = new Intl.NumberFormat(resolvedLocale, { style: 'currency', currency, currencyDisplay: 'symbol' });
-  const digits = formatter.resolvedOptions().maximumFractionDigits ?? 2;
+  const options = { style: 'currency', currency, currencyDisplay: 'symbol' } as const;
+  const standardFormatter = new Intl.NumberFormat(resolvedLocale, options);
+  const standardDigits = standardFormatter.resolvedOptions().maximumFractionDigits ?? 2;
+  const significantDigits = preservePrecision ? (DECIMAL.exec(safe.trim())?.[3] ?? '').replace(/0+$/, '').length : 0;
+  const digits = Math.max(standardDigits, significantDigits);
+  const formatter = digits === standardDigits ? standardFormatter : new Intl.NumberFormat(resolvedLocale, {
+    ...options, minimumFractionDigits: digits, maximumFractionDigits: digits,
+  });
   const { negative, whole, fraction } = parts(safe, digits);
   // Intl handles locale grouping on a BigInt; the fraction remains exact decimal text.
   const formatted = formatter.formatToParts(BigInt(whole)).map(part => part.type === 'fraction' ? fraction : part.value).join('');
   return negative ? `−${formatted}` : formatted;
+}
+
+export function formatExactMoney(value: string, currency: string): string {
+  return formatMoney(value, currency, undefined, true);
 }
 
 export function formatPercent(value: string | null | undefined): string {

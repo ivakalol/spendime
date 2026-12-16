@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest, jsonBody } from './client';
 import type { Account, AccountInput, ApiEnvelope, Asset, AssetContribution, AssetInput, AssetValuation, Category, CategoryInput, DashboardData, Liability, LiabilityInput, PagedEnvelope, RecurringInput, RecurringRule, Transaction, TransactionInput, TransactionUpdateInput, User } from './types';
+import type { Project, ProjectEntry, ProjectInput } from './types';
 
 export const keys = {
   me: ['auth', 'me'] as const, accounts: ['accounts'] as const, categories: ['categories'] as const,
   transactions: ['transactions'] as const, assets: ['assets'] as const, liabilities: ['liabilities'] as const,
   recurring: ['recurring-rules'] as const, dashboard: ['dashboard'] as const,
+  projects: ['projects'] as const,
 };
 const getData = async <T,>(path: string) => (await apiRequest<ApiEnvelope<T>>(path)).data;
 const mutate = <T,>(path: string, method: string, body?: unknown) => apiRequest<ApiEnvelope<T>>(path, { method, ...(body === undefined ? {} : jsonBody(body)) }).then((x) => x?.data);
@@ -23,6 +25,11 @@ export const useLiabilities = (includeClosed = true) => useQuery({ queryKey: [..
 export const useRecurring = (includeInactive = true) => useQuery({ queryKey: [...keys.recurring, includeInactive], queryFn: () => getData<RecurringRule[]>(`/api/recurring-rules?includeInactive=${includeInactive}`) });
 export const useDashboard = (timeframe: string, anchor?: string, from?: string, to?: string, enabled = true) => useQuery({ queryKey: [...keys.dashboard, timeframe, anchor, from, to], queryFn: () => getData<DashboardData>(`/api/dashboard?${new URLSearchParams({ timeframe, ...(anchor ? { anchor } : {}), ...(from && to ? { from, to } : {}) })}`), staleTime: 30_000, enabled });
 export const useTransactions = (params: URLSearchParams, enabled = true) => useQuery({ queryKey: [...keys.transactions, params.toString()], queryFn: () => apiRequest<PagedEnvelope<Transaction>>(`/api/transactions?${params}`), placeholderData: (old) => old, enabled });
+export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => getData<Project[]>('/api/projects') });
+export const useProjectEntries = (id: string, limit: number, offset: number) => useQuery({
+  queryKey: [...keys.projects, id, 'entries', limit, offset],
+  queryFn: () => getData<ProjectEntry[]>(`/api/projects/${id}/entries?limit=${limit}&offset=${offset}`),
+});
 export const useAssetContributions = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'contributions'], queryFn: () => apiRequest<PagedEnvelope<AssetContribution>>(`/api/assets/${id}/contributions?limit=100`) });
 export const useAssetValuations = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'valuations'], queryFn: () => apiRequest<PagedEnvelope<AssetValuation>>(`/api/assets/${id}/valuations?limit=100`) });
 
@@ -41,9 +48,23 @@ export const useUpdateCategory = (id: string) => useDomainMutation<CategoryInput
 export const useArchiveCategory = () => useDomainMutation<string, void>((id) => `/api/categories/${id}`, 'DELETE', [keys.categories, keys.transactions]);
 export const useRestoreCategory = (id: string) => useDomainMutation<void, Category>(`/api/categories/${id}/restore`, 'POST', [keys.categories]);
 export const usePermanentlyDeleteCategory = () => useDomainMutation<string, void>((id) => `/api/categories/${id}/permanent`, 'DELETE', [keys.categories, keys.transactions, keys.recurring, keys.dashboard, ['banking']]);
-export const useCreateTransaction = () => useDomainMutation<TransactionInput, Transaction>('/api/transactions', 'POST', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities]);
-export const useUpdateTransaction = (id: string) => useDomainMutation<TransactionUpdateInput, Transaction>(`/api/transactions/${id}`, 'PATCH', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.recurring, ['banking']]);
-export const useVoidTransaction = () => useDomainMutation<string, void>((id) => `/api/transactions/${id}`, 'DELETE', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities]);
+export const useCreateTransaction = () => useDomainMutation<TransactionInput, Transaction>('/api/transactions', 'POST', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects]);
+export const useUpdateTransaction = (id: string) => useDomainMutation<TransactionUpdateInput, Transaction>(`/api/transactions/${id}`, 'PATCH', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.recurring, keys.projects, ['banking']]);
+export const useVoidTransaction = () => useDomainMutation<string, void>((id) => `/api/transactions/${id}`, 'DELETE', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects]);
+export const useCreateProject = () => useDomainMutation<ProjectInput, Project>('/api/projects', 'POST', [keys.projects]);
+export const useUpdateProject = (id: string) => useDomainMutation<Partial<Omit<ProjectInput, 'currency'> & { isArchived: boolean }>, Project>(
+  `/api/projects/${id}`, 'PATCH', [keys.projects, keys.transactions],
+);
+export function useSetTransactionProject() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ transactionId, projectId }: { transactionId: string; projectId: string | null }) =>
+      apiRequest<void>(`/api/projects/transactions/${transactionId}`, { method: 'PUT', ...jsonBody({ projectId }) }),
+    onSuccess: async () => {
+      await Promise.all([keys.projects, keys.transactions].map(queryKey => queryClient.invalidateQueries({ queryKey })));
+    },
+  });
+}
 export const useCreateAsset = () => useDomainMutation<AssetInput, Asset>('/api/assets', 'POST', [keys.assets, keys.dashboard]);
 export const useArchiveAsset = () => useDomainMutation<string, void>((id) => `/api/assets/${id}`, 'DELETE', [keys.assets, keys.dashboard]);
 export const useAddContribution = (id: string) => useDomainMutation<Record<string, unknown>, unknown>(`/api/assets/${id}/contributions`, 'POST', [keys.assets, keys.transactions, keys.accounts, keys.dashboard]);
