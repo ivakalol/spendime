@@ -24,7 +24,7 @@ export default function BankingReconciliationPage() {
   const reviews=useQuery({queryKey:['banking','review'],queryFn:()=>get<Review[]>('/api/banking/review')});
   const connections=useQuery({queryKey:['banking','connections'],queryFn:()=>get<Connection[]>('/api/banking/connections')});
   const complete=useMutation({mutationFn:(id:string)=>post(`/api/banking/links/${id}/complete-initial-review`),onSuccess:()=>qc.invalidateQueries({queryKey:['banking']})});
-  const refresh=async()=>{await Promise.all([qc.invalidateQueries({queryKey:['banking']}),qc.invalidateQueries({queryKey:['transactions']}),qc.invalidateQueries({queryKey:['dashboard']}),qc.invalidateQueries({queryKey:['accounts']}),qc.invalidateQueries({queryKey:['projects']})]);};
+  const refresh=async()=>{await Promise.all([qc.invalidateQueries({queryKey:['banking']}),qc.invalidateQueries({queryKey:['transactions']}),qc.invalidateQueries({queryKey:['dashboard']}),qc.invalidateQueries({queryKey:['accounts']}),qc.invalidateQueries({queryKey:['projects']}),qc.invalidateQueries({queryKey:['events']})]);};
   const [notice,setNotice]=useState('');
   const startToday=useMutation({mutationFn:(id:string)=>post(`/api/banking/links/${id}/start-from-today`),onSuccess:async()=>{
     setNotice('Imported history was ignored. Your manual transactions and recorded balance were kept. New items booked today still need review; later booking dates can post automatically.');

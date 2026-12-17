@@ -3,8 +3,8 @@ import { RepaymentDetails } from './RepaymentDetails';
 import { categoryLabel } from '../utils/categoryLabel';
 import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, CalendarDays, Clock3, PackageOpen, Undo2 } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
-import { useAccounts, useAssets, useCategories, useCreateTransaction, useLiabilities, useMe } from '../api/queries';
-import type { Transaction, TransactionInput, TransactionKind } from '../api/types';
+import { useAccounts, useAssets, useCategories, useCreateTransaction, useEvents, useLiabilities, useMe } from '../api/queries';
+import type { Transaction, TransactionCreateInput, TransactionKind } from '../api/types';
 import { Button, ErrorState, Field, FormError, Input, Modal, Select } from '../components/ui';
 import { ScrollRail } from '../components/ScrollRail';
 import { useLanguage } from '../i18n';
@@ -30,6 +30,9 @@ export function QuickAdd({ open, onClose, reimbursing }: { open: boolean; onClos
   const timezone = browserTimezone() ?? DEFAULT_TIMEZONE;
   const mutation = useCreateTransaction();
   const [mode, setMode] = useState<(typeof modes)[number]['value']>(reimbursing ? 'reimbursement' : 'expense');
+  const canLinkEvent = ['expense', 'amortized', 'refund'].includes(mode);
+  const events = useEvents(open && canLinkEvent);
+  const [eventId, setEventId] = useState('');
   const [invalidRepayment, setInvalidRepayment] = useState(true);
   const [amount, setAmount] = useState('');
   const [borrower, setBorrower] = useState('');
@@ -69,7 +72,7 @@ export function QuickAdd({ open, onClose, reimbursing }: { open: boolean; onClos
     const start = when.slice(0, 10);
     const endDate = new Date(`${start}T12:00:00Z`);
     endDate.setUTCDate(endDate.getUTCDate() + Math.max(1, parseInt(days || '1', 10)) - 1);
-    const payload: TransactionInput = {
+    const payload: TransactionCreateInput = {
       kind, isLending:mode==='lending',loanBorrower:mode==='lending'?borrower:null,loanDueOn:mode==='lending'?dueOn:null,
       originalTransactionId: mode === 'reimbursement' ? original || null : null,
       reimbursementAllocations: mode === 'reimbursement' ? shares : [],
@@ -87,8 +90,9 @@ export function QuickAdd({ open, onClose, reimbursing }: { open: boolean; onClos
       merchant: null,
       amortizationStart: mode === 'amortized' ? start : null,
       amortizationEnd: mode === 'amortized' ? endDate.toISOString().slice(0, 10) : null,
+      ...(canLinkEvent && eventId ? { eventId } : {}),
     };
-    mutation.mutate(payload, { onSuccess: () => { setAmount(''); setDescription(''); onClose(); } });
+    mutation.mutate(payload, { onSuccess: () => { setAmount(''); setDescription(''); setEventId(''); onClose(); } });
   };
   const invalidTransfer = mode === 'transfer' && source !== '' && destination !== '' && (source === destination || activeAccounts.find(a=>a.id===destination)?.currency !== currency);
 
@@ -117,6 +121,12 @@ export function QuickAdd({ open, onClose, reimbursing }: { open: boolean; onClos
       {mode === 'liability_payment' && <Field label="Liability"><Select disabled={liabilities.isPending || (liabilities.isError && !liabilities.data)} value={liability} onChange={(event) => setLiability(event.target.value)} required><option value="">{t("Choose liability")}</option>{liabilities.data?.filter((item) => item.currency === currency && item.status === 'active').map((item) => <option translate="no" key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>}
       {['expense', 'income', 'refund', 'amortized', 'asset_purchase', 'liability_payment'].includes(mode) && <Field label="Category" hint={mode === 'reimbursement' ? 'The category labels this repayment. Linked expenses keep their own categories.' : 'What kind of spending or income was this? Optional, but useful for your spending breakdown.'}><Select disabled={categories.isPending || (categories.isError && !categories.data)} value={category} onChange={(event) => setCategory(event.target.value)}><option value="">{t("Uncategorized")}</option>{categoryOptions.map((item) => <option translate="no" key={item.id} value={item.id}>{categoryLabel(item,t)}</option>)}</Select></Field>}
       {mode === 'amortized' && <div className="rounded-2xl border border-amber-200/60 bg-amber-50/80 p-4 shadow-sm"><Field label="Expected use (days)" hint="Your balance and spending include the full price today. The daily cost is also spread over the days you use it."><Input type="number" inputMode="numeric" min="1" max="36500" value={days} onChange={(event) => setDays(event.target.value)} required /></Field></div>}
+      {canLinkEvent && events.data && events.data.length > 0 && <Field label="Event" hint="Optional">
+        <Select value={eventId} onChange={event => setEventId(event.target.value)} disabled={mutation.isPending}>
+          <option value="">{t('No event')}</option>
+          {events.data.map(item => <option key={item.id} value={item.id} translate="no">{item.name}</option>)}
+        </Select>
+      </Field>}
       <Field label={`${t('Date & time')} · ${timezone}`}><Input type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required /></Field>
       <Field label="Note" hint="Optional"><Input value={description} maxLength={2000} onChange={(event) => setDescription(event.target.value)} placeholder="What was this for?" /></Field>
       {accounts.isSuccess && activeAccounts.length === 0 && <p className="rounded-2xl border border-amber-200/60 bg-amber-50 p-3 text-sm text-amber-900">{t('Create a money account before adding an entry.')}</p>}

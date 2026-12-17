@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { ApiError } from '../../errors.js';
 import { requireRow } from '../../routes/helpers.js';
+import { lockSpendingTransaction } from '../transactions/spendingLink.js';
 
 const projectSummary = `
   SELECT p.id, p.name, p.currency, p.budget, p.is_archived AS "isArchived",
@@ -60,21 +61,11 @@ export async function listProjectEntries(client: pg.PoolClient, id: string, limi
 export async function setTransactionProject(
   client: pg.PoolClient, userId: string, transactionId: string, projectId: string | null,
 ) {
-  const transaction = requireRow((await client.query<{
-    kind: string; currency: string; is_lending: boolean; voided_at: Date | null;
-  }>(`SELECT kind, currency, is_lending, voided_at FROM transactions WHERE id = $1 FOR UPDATE`,
-    [transactionId])).rows[0]);
+  const transaction = await lockSpendingTransaction(client, transactionId, projectId !== null, 'project_transaction_ineligible');
 
   if (projectId === null) {
     await client.query('DELETE FROM project_transactions WHERE transaction_id = $1', [transactionId]);
     return;
-  }
-  const matchedRefund = transaction.kind === 'refund' && (await client.query(
-    'SELECT 1 FROM bank_refund_links WHERE refund_transaction_id = $1', [transactionId],
-  )).rows.length > 0;
-  if (transaction.voided_at || transaction.is_lending || matchedRefund ||
-      !['expense', 'refund'].includes(transaction.kind)) {
-    throw new ApiError(409, 'project_transaction_ineligible', 'Choose an active expense or a separately recorded refund.');
   }
   const project = requireRow((await client.query<{ currency: string; is_archived: boolean }>(
     'SELECT currency, is_archived FROM projects WHERE id = $1 FOR SHARE', [projectId],

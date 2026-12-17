@@ -1,9 +1,6 @@
 import type pg from 'pg';
 import type { TransactionWrite } from './model.js';
-
-const matchedRefund = `EXISTS (
-  SELECT 1 FROM bank_refund_links r WHERE r.refund_transaction_id = t.id AND r.user_id = t.user_id
-)`;
+import { matchedRefundSql } from './spendingLink.js';
 
 export const TRANSACTION_SELECT = `SELECT
   t.id, t.kind, t.method,
@@ -15,7 +12,8 @@ export const TRANSACTION_SELECT = `SELECT
   t.reimbursement_allocations AS "reimbursementAllocations",
   t.original_transaction_id AS "originalTransactionId",
   pt.project_id AS "projectId", p.name AS "projectName",
-  CASE WHEN t.kind = 'refund' THEN ${matchedRefund} ELSE false END AS "refundMatchedToExpense",
+  et.event_id AS "eventId", ev.name AS "eventName",
+  CASE WHEN t.kind = 'refund' THEN ${matchedRefundSql} ELSE false END AS "refundMatchedToExpense",
   (SELECT COALESCE(o.description,o.merchant,'Expense') FROM transactions o WHERE o.id=t.original_transaction_id) AS "originalTransactionTitle",
   t.reimbursed_amount AS "reimbursedAmount", CASE WHEN t.is_lending THEN t.outstanding_amount ELSE t.spending_amount END AS "netExpenseAmount",
   t.amount, t.currency,
@@ -36,7 +34,9 @@ export const TRANSACTION_SELECT = `SELECT
 
 const transactionSource = `FROM transaction_spending t
   LEFT JOIN project_transactions pt ON pt.transaction_id = t.id AND pt.user_id = t.user_id
-  LEFT JOIN projects p ON p.id = pt.project_id AND p.user_id = pt.user_id AND p.currency = pt.currency`;
+  LEFT JOIN projects p ON p.id = pt.project_id AND p.user_id = pt.user_id AND p.currency = pt.currency
+  LEFT JOIN event_transactions et ON et.transaction_id = t.id AND et.user_id = t.user_id
+  LEFT JOIN events ev ON ev.id = et.event_id AND ev.user_id = et.user_id`;
 
 export interface TransactionFilters {
   limit: number;
@@ -49,7 +49,7 @@ export interface TransactionFilters {
   search?: string | undefined;
   lending?: boolean | undefined;
   currency?: string | undefined;
-  projectLinkable?: boolean | undefined;
+  spendingLinkable?: boolean | undefined;
   assetId: string | undefined;
   liabilityId: string | undefined;
   includeVoided: boolean;
@@ -75,9 +75,9 @@ export async function listTransactions(client: pg.PoolClient, filters: Transacti
   if (filters.categoryId) add('t.effective_category_id = ?::uuid', filters.categoryId);
   if (filters.lending) conditions.push('t.is_lending');
   if (filters.currency) add('t.currency = ?', filters.currency);
-  if (filters.projectLinkable) {
+  if (filters.spendingLinkable) {
     conditions.push(`t.voided_at IS NULL AND NOT t.is_lending
-      AND (t.kind = 'expense' OR (t.kind = 'refund' AND NOT ${matchedRefund}))`);
+      AND (t.kind = 'expense' OR (t.kind = 'refund' AND NOT ${matchedRefundSql}))`);
   }
   if (filters.search) add("concat_ws(' ',t.description,t.merchant,t.loan_borrower) ILIKE ?", '%' + filters.search.replace(/[\\%_]/g, match => '\\' + match) + '%');
   if (filters.kind) add('t.kind = ?::transaction_kind', filters.kind);

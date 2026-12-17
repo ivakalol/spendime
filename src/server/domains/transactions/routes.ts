@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
+import { MAX_BULK_TRANSACTIONS } from '../../../shared/transactionAssignment.js';
 import { translateDatabaseError } from '../../db/errors.js';
 import { ApiError } from '../../errors.js';
 import { requireAuthentication } from '../../middleware/authenticate.js';
@@ -11,9 +12,10 @@ import {
 } from '../../validation/common.js';
 import type { TransactionWrite } from './model.js';
 import { getTransaction, listTransactions, voidTransaction } from './repository.js';
-import { createTransaction, editTransaction } from './service.js';
+import { createTransaction, editTransaction, setTransactionsCategory } from './service.js';
 import { ruleSchema, validateReferences as validateRuleReferences } from '../recurring/routes.js';
 import { createRule } from '../recurring/repository.js';
+import { setTransactionEvent, setTransactionsEvent } from '../events/repository.js';
 
 const paymentScheduleSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -89,6 +91,14 @@ const transactionSchema = z.object({
   if (!validAccounts) fail('Account references do not match the transaction kind.', 'kind');
 });
 
+const createSchema = transactionSchema.safeExtend({ eventId: uuidSchema.optional() });
+const transactionIds = z.array(uuidSchema).min(1).max(MAX_BULK_TRANSACTIONS)
+  .transform(ids => [...new Set(ids.map(id => id.toLowerCase()))]);
+const bulkAssignmentSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('event'), transactionIds, eventId: uuidSchema }),
+  z.strictObject({ action: z.literal('category'), transactionIds, categoryId: uuidSchema.nullable() }),
+]);
+
 const listSchema = paginationSchema.extend({
   from: timestampSchema.optional(),
   to: timestampSchema.optional(),
@@ -101,6 +111,7 @@ const listSchema = paginationSchema.extend({
   lending: z.enum(['true','false']).optional(),
   currency: currencySchema.optional(),
   projectLinkable: z.enum(['true', 'false']).optional(),
+  spendingLinkable: z.enum(['true', 'false']).optional(),
   search: z.string().trim().max(120).optional(),
   assetId: uuidSchema.optional(),
   liabilityId: uuidSchema.optional(),
@@ -125,7 +136,7 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
       limit: query.limit, offset: query.offset, from: query.from, to: query.to,
       accountId: query.accountId, categoryId: query.categoryId, kind: query.kind,
       assetId: query.assetId, liabilityId: query.liabilityId, search: query.search, lending: query.lending === 'true' ? true : undefined,
-      currency: query.currency, projectLinkable: query.projectLinkable === 'true',
+      currency: query.currency, spendingLinkable: query.spendingLinkable === 'true' || query.projectLinkable === 'true',
       includeVoided: query.includeVoided,
       sortSql: sortColumns[query.sort],
       directionSql: query.direction === 'asc' ? 'ASC' : 'DESC',
@@ -139,11 +150,24 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
     response.json({ data });
   });
   router.post('/', async (request, response) => {
-    const input = transactionSchema.parse(request.body) as TransactionWrite;
+    const { eventId, ...input } = createSchema.parse(request.body);
     try {
-      const data = await inUserTransaction(pool, request, (client, userId) =>
-        createTransaction(client, userId, input));
+      const data = await inUserTransaction(pool, request, async (client, userId) => {
+        const transaction = await createTransaction(client, userId, input as TransactionWrite);
+        if (!eventId) return transaction;
+        await setTransactionEvent(client, userId, transaction.id, eventId);
+        return requireRow(await getTransaction(client, transaction.id));
+      });
       response.status(201).json({ data });
+    } catch (error) { translateDatabaseError(error); }
+  });
+  router.post('/bulk-assign', async (request, response) => {
+    const input = bulkAssignmentSchema.parse(request.body);
+    try {
+      await inUserTransaction(pool, request, (client, userId) => input.action === 'event'
+        ? setTransactionsEvent(client, userId, input.transactionIds, input.eventId)
+        : setTransactionsCategory(client, input.transactionIds, input.categoryId));
+      response.status(204).send();
     } catch (error) { translateDatabaseError(error); }
   });
   router.patch('/:id', async (request, response) => {

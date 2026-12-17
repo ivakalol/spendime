@@ -247,6 +247,33 @@ non-spending remove the link. Moving a purchase also moves its matched
 credits in project spending. Archived projects retain their links and allow
 unlinking. Budget changes and project links do not write ledger amounts.
 
+## Events
+
+- `GET /api/events` lists owned events. `POST /api/events` creates one with a
+  `name`, and `PATCH /api/events/:id` renames it.
+- `GET /api/events/:id` returns net spending totals and category subtotals
+  for each currency. `GET /api/events/:id/entries?limit=25&offset=0` lists links.
+- `PUT /api/events/transactions/:transactionId` sets `eventId`, or unlinks
+  with `{ "eventId": null }`. `POST /api/transactions` also accepts an optional
+  `eventId` to create and link an eligible entry in one transaction.
+
+An eligible transaction can belong to one event alongside its normal category
+and project. Matched bank refunds and allocated reimbursements reduce the
+original expense in its category. Link separately recorded refunds directly
+to the event and set their category in the ledger. Event amounts are grouped by
+currency, with no conversion.
+
+## Bulk transaction assignments
+
+`POST /api/transactions/bulk-assign` takes `transactionIds` and either
+`{ "action": "event", "eventId": "…" }` or
+`{ "action": "category", "categoryId": "…" }`. Send `null` as `categoryId`
+to clear the selected categories. The endpoint accepts up to 400 transaction
+IDs. Every selected transaction must belong to the caller and support the
+requested action. Category assignments require an active category compatible
+with every selected transaction. The batch is atomic and returns `204` on
+success.
+
 ## Dashboard analytics
 
 `GET /api/dashboard?timeframe=monthly&anchor=2026-01-15`

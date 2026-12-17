@@ -40,6 +40,7 @@ services:
       - ./database/init/013_split_reimbursements.sql:/docker-entrypoint-initdb.d/013_split_reimbursements.sql:ro
       - ./database/init/014_money_lent.sql:/docker-entrypoint-initdb.d/014_money_lent.sql:ro
       - ./database/init/015_project_budgets.sql:/docker-entrypoint-initdb.d/015_project_budgets.sql:ro
+      - ./database/init/016_events.sql:/docker-entrypoint-initdb.d/016_events.sql:ro
     ports:
       - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432"
     healthcheck:

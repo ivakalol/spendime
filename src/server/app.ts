@@ -12,6 +12,7 @@ import { createAccountsRouter } from './domains/accounts/routes.js';
 import { createAssetsRouter } from './domains/assets/routes.js';
 import { createCategoriesRouter } from './domains/categories/routes.js';
 import { createProjectsRouter } from './domains/projects/routes.js';
+import { createEventsRouter } from './domains/events/routes.js';
 import { createDashboardRouter } from './domains/dashboard/routes.js';
 import { createLiabilitiesRouter } from './domains/liabilities/routes.js';
 import { createRecurringRulesRouter } from './domains/recurring/routes.js';
@@ -72,6 +73,7 @@ export function createApp(pool: pg.Pool, config: AppConfig, bankingProvider?: Ba
   app.use('/api/accounts', createAccountsRouter(pool));
   app.use('/api/categories', createCategoriesRouter(pool));
   app.use('/api/projects', createProjectsRouter(pool));
+  app.use('/api/events', createEventsRouter(pool));
   app.use('/api/transactions', createTransactionsRouter(pool));
   app.use('/api/assets', createAssetsRouter(pool));
   app.use('/api/liabilities', createLiabilitiesRouter(pool));

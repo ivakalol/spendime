@@ -1,7 +1,10 @@
 import type pg from 'pg';
+import { canAssignCategory, transactionCategoryKind } from '../../../shared/transactionAssignment.js';
 import { ApiError } from '../../errors.js';
+import { requireRow } from '../../routes/helpers.js';
 import type { TransactionWrite } from './model.js';
 import { getTransaction, insertTransaction, updateTransaction } from './repository.js';
+import { lockTransactionsForAssignment } from './spendingLink.js';
 
 async function validateReferences(
   client: pg.PoolClient,
@@ -109,4 +112,27 @@ export async function editTransaction(
     );
   }
   return updated ? getTransaction(client, id) : undefined;
+}
+
+export async function setTransactionsCategory(client: pg.PoolClient, ids: string[], categoryId: string | null) {
+  const category = categoryId === null ? null : requireRow((await client.query<{ kind: 'income' | 'expense' | 'both' }>(
+    'SELECT kind FROM categories WHERE id = $1 AND NOT is_archived FOR SHARE', [categoryId],
+  )).rows[0]);
+
+  const transactions = await lockTransactionsForAssignment(client, ids);
+  if (!transactions.every(canAssignCategory)) {
+    throw new ApiError(409, 'category_transaction_ineligible', 'Choose transactions with editable categories.');
+  }
+  if (category && category.kind !== 'both' && transactions.some(
+    item => transactionCategoryKind(item.kind, item.hasDestination) !== category.kind,
+  )) {
+    throw new ApiError(409, 'category_kind_mismatch', 'Choose a category that matches all selected transaction types.');
+  }
+  await client.query(
+    `UPDATE transactions t SET category_id = $2, category_locked = t.category_locked OR EXISTS (
+       SELECT 1 FROM bank_transactions bt WHERE bt.ledger_transaction_id = t.id AND bt.user_id = t.user_id
+     )
+     WHERE t.id = ANY($1::uuid[]) AND t.category_id IS DISTINCT FROM $2`,
+    [ids, categoryId],
+  );
 }

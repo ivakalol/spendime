@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { BulkTransactionAssignment } from '../../shared/transactionAssignment';
 import { apiRequest, jsonBody } from './client';
-import type { Account, AccountInput, ApiEnvelope, Asset, AssetContribution, AssetInput, AssetValuation, Category, CategoryInput, DashboardData, Liability, LiabilityInput, PagedEnvelope, RecurringInput, RecurringRule, Transaction, TransactionInput, TransactionUpdateInput, User } from './types';
-import type { Project, ProjectEntry, ProjectInput } from './types';
+import type { Account, AccountInput, ApiEnvelope, Asset, AssetContribution, AssetInput, AssetValuation, Category, CategoryInput, DashboardData, Liability, LiabilityInput, PagedEnvelope, RecurringInput, RecurringRule, Transaction, TransactionUpdateInput, User } from './types';
+import type { EventEntry, EventRecord, EventSpending, Project, ProjectInput, SpendingGroupEntry, TransactionCreateInput } from './types';
 
 export const keys = {
   me: ['auth', 'me'] as const, accounts: ['accounts'] as const, categories: ['categories'] as const,
   transactions: ['transactions'] as const, assets: ['assets'] as const, liabilities: ['liabilities'] as const,
   recurring: ['recurring-rules'] as const, dashboard: ['dashboard'] as const,
-  projects: ['projects'] as const,
+  projects: ['projects'] as const, events: ['events'] as const,
 };
 const getData = async <T,>(path: string) => (await apiRequest<ApiEnvelope<T>>(path)).data;
 const mutate = <T,>(path: string, method: string, body?: unknown) => apiRequest<ApiEnvelope<T>>(path, { method, ...(body === undefined ? {} : jsonBody(body)) }).then((x) => x?.data);
@@ -25,10 +26,19 @@ export const useLiabilities = (includeClosed = true) => useQuery({ queryKey: [..
 export const useRecurring = (includeInactive = true) => useQuery({ queryKey: [...keys.recurring, includeInactive], queryFn: () => getData<RecurringRule[]>(`/api/recurring-rules?includeInactive=${includeInactive}`) });
 export const useDashboard = (timeframe: string, anchor?: string, from?: string, to?: string, enabled = true) => useQuery({ queryKey: [...keys.dashboard, timeframe, anchor, from, to], queryFn: () => getData<DashboardData>(`/api/dashboard?${new URLSearchParams({ timeframe, ...(anchor ? { anchor } : {}), ...(from && to ? { from, to } : {}) })}`), staleTime: 30_000, enabled });
 export const useTransactions = (params: URLSearchParams, enabled = true) => useQuery({ queryKey: [...keys.transactions, params.toString()], queryFn: () => apiRequest<PagedEnvelope<Transaction>>(`/api/transactions?${params}`), placeholderData: (old) => old, enabled });
-export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: () => getData<Project[]>('/api/projects') });
+export const useProjects = (enabled = true) => useQuery({ queryKey: keys.projects, queryFn: () => getData<Project[]>('/api/projects'), enabled });
 export const useProjectEntries = (id: string, limit: number, offset: number) => useQuery({
   queryKey: [...keys.projects, id, 'entries', limit, offset],
-  queryFn: () => getData<ProjectEntry[]>(`/api/projects/${id}/entries?limit=${limit}&offset=${offset}`),
+  queryFn: () => getData<SpendingGroupEntry[]>(`/api/projects/${id}/entries?limit=${limit}&offset=${offset}`),
+});
+export const useEvents = (enabled = true) => useQuery({ queryKey: keys.events, queryFn: () => getData<EventRecord[]>('/api/events'), enabled });
+export const useEventSpending = (id: string) => useQuery({
+  queryKey: [...keys.events, id],
+  queryFn: () => getData<EventSpending>(`/api/events/${id}`),
+});
+export const useEventEntries = (id: string, limit: number, offset: number) => useQuery({
+  queryKey: [...keys.events, id, 'entries', limit, offset],
+  queryFn: () => getData<EventEntry[]>(`/api/events/${id}/entries?limit=${limit}&offset=${offset}`),
 });
 export const useAssetContributions = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'contributions'], queryFn: () => apiRequest<PagedEnvelope<AssetContribution>>(`/api/assets/${id}/contributions?limit=100`) });
 export const useAssetValuations = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'valuations'], queryFn: () => apiRequest<PagedEnvelope<AssetValuation>>(`/api/assets/${id}/valuations?limit=100`) });
@@ -44,24 +54,32 @@ export const useRestoreAccount = (id: string) => useDomainMutation<void, Account
 export const usePermanentlyDeleteAccount = () => useDomainMutation<string, void>((id) => `/api/accounts/${id}/permanent`, 'DELETE', [keys.accounts, keys.dashboard]);
 export const useCreateCategory = () => useDomainMutation<CategoryInput, Category>('/api/categories', 'POST', [keys.categories]);
 export const useReorderCategories = () => useDomainMutation<{ ids: string[] }, Category[]>('/api/categories/order', 'PATCH', [keys.categories]);
-export const useUpdateCategory = (id: string) => useDomainMutation<CategoryInput, Category>(`/api/categories/${id}`, 'PATCH', [keys.categories, keys.transactions, keys.dashboard]);
+export const useUpdateCategory = (id: string) => useDomainMutation<CategoryInput, Category>(`/api/categories/${id}`, 'PATCH', [keys.categories, keys.transactions, keys.dashboard, keys.events]);
 export const useArchiveCategory = () => useDomainMutation<string, void>((id) => `/api/categories/${id}`, 'DELETE', [keys.categories, keys.transactions]);
 export const useRestoreCategory = (id: string) => useDomainMutation<void, Category>(`/api/categories/${id}/restore`, 'POST', [keys.categories]);
-export const usePermanentlyDeleteCategory = () => useDomainMutation<string, void>((id) => `/api/categories/${id}/permanent`, 'DELETE', [keys.categories, keys.transactions, keys.recurring, keys.dashboard, ['banking']]);
-export const useCreateTransaction = () => useDomainMutation<TransactionInput, Transaction>('/api/transactions', 'POST', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects]);
-export const useUpdateTransaction = (id: string) => useDomainMutation<TransactionUpdateInput, Transaction>(`/api/transactions/${id}`, 'PATCH', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.recurring, keys.projects, ['banking']]);
-export const useVoidTransaction = () => useDomainMutation<string, void>((id) => `/api/transactions/${id}`, 'DELETE', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects]);
+export const usePermanentlyDeleteCategory = () => useDomainMutation<string, void>((id) => `/api/categories/${id}/permanent`, 'DELETE', [keys.categories, keys.transactions, keys.recurring, keys.dashboard, keys.events, ['banking']]);
+export const useCreateTransaction = () => useDomainMutation<TransactionCreateInput, Transaction>('/api/transactions', 'POST', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects, keys.events]);
+export const useUpdateTransaction = (id: string) => useDomainMutation<TransactionUpdateInput, Transaction>(`/api/transactions/${id}`, 'PATCH', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.recurring, keys.projects, keys.events, ['banking']]);
+export const useVoidTransaction = () => useDomainMutation<string, void>((id) => `/api/transactions/${id}`, 'DELETE', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects, keys.events]);
+export const useBulkAssignTransactions = () => useDomainMutation<BulkTransactionAssignment, void>(
+  '/api/transactions/bulk-assign', 'POST', [keys.transactions, keys.dashboard, keys.events, ['banking']],
+);
 export const useCreateProject = () => useDomainMutation<ProjectInput, Project>('/api/projects', 'POST', [keys.projects]);
 export const useUpdateProject = (id: string) => useDomainMutation<Partial<Omit<ProjectInput, 'currency'> & { isArchived: boolean }>, Project>(
   `/api/projects/${id}`, 'PATCH', [keys.projects, keys.transactions],
 );
-export function useSetTransactionProject() {
+export const useCreateEvent = () => useDomainMutation<{ name: string }, EventRecord>('/api/events', 'POST', [keys.events]);
+export const useRenameEvent = (id: string) => useDomainMutation<{ name: string }, EventRecord>(
+  `/api/events/${id}`, 'PATCH', [keys.events, keys.transactions],
+);
+export function useSetTransactionGroup(group: 'project' | 'event') {
   const queryClient = useQueryClient();
+  const collection = group === 'project' ? 'projects' : 'events';
   return useMutation({
-    mutationFn: ({ transactionId, projectId }: { transactionId: string; projectId: string | null }) =>
-      apiRequest<void>(`/api/projects/transactions/${transactionId}`, { method: 'PUT', ...jsonBody({ projectId }) }),
+    mutationFn: ({ transactionId, groupId }: { transactionId: string; groupId: string | null }) =>
+      apiRequest<void>(`/api/${collection}/transactions/${transactionId}`, { method: 'PUT', ...jsonBody({ [`${group}Id`]: groupId }) }),
     onSuccess: async () => {
-      await Promise.all([keys.projects, keys.transactions].map(queryKey => queryClient.invalidateQueries({ queryKey })));
+      await Promise.all([keys[collection], keys.transactions].map(queryKey => queryClient.invalidateQueries({ queryKey })));
     },
   });
 }

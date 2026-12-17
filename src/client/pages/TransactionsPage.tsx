@@ -3,10 +3,12 @@ import { ReceivedPaymentPicker } from '../features/ReceivedPaymentPicker';
 import { RepaymentDetails } from '../features/RepaymentDetails';
 import { categoryLabel } from '../utils/categoryLabel';
 import { QuickAdd } from '../features/QuickAdd';
-import { TransactionProjectDialog } from '../features/TransactionProjectDialog';
+import { TransactionGroupDialog } from '../features/TransactionGroupDialog';
+import { BulkAssignmentDialog } from '../features/BulkAssignmentDialog';
 import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, ChevronDown, Pencil, ReceiptText, SlidersHorizontal, Trash2, Undo2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { apiRequest, jsonBody } from '../api/client';
 import { keys, useAccounts, useCategories, useMe, useTransactions, useUpdateTransaction, useVoidTransaction } from '../api/queries';
 import type { Account, ApiEnvelope, Category, PaymentScheduleInput, Transaction, TransactionInput, TransactionMethod } from '../api/types';
@@ -14,6 +16,7 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, FormError, Input, L
 import { addCalendarDays, addCalendarMonths, formatInTimezone, toZonedLocalInput, zonedInputToIso } from '../utils/dateTime';
 import { formatMoney, moneyInputValue } from '../utils/money';
 import { useLanguage } from '../i18n';
+import { canAssignCategory, canAssignSpendingGroup, MAX_BULK_TRANSACTIONS, transactionCategoryKind } from '../../shared/transactionAssignment';
 
 export default function TransactionsPage() {
   const {t}=useLanguage();
@@ -24,7 +27,10 @@ export default function TransactionsPage() {
   const filtersId = useId();
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<Transaction | null>(null);
-  const [assigning, setAssigning] = useState<Transaction | null>(null);
+  const [assigning, setAssigning] = useState<{ group: 'project' | 'event'; transaction: Transaction } | null>(null);
+  const [selection, setSelection] = useState<Map<string, Transaction> | null>(null);
+  const [bulkAction, setBulkAction] = useState<'event' | 'category' | null>(null);
+  const [updatedCount, setUpdatedCount] = useState(0);
   const [kind, setKind] = useState(() => new URLSearchParams(window.location.search).get('type') === 'lending' ? 'lending' : ''); const [account, setAccount] = useState(''); const [category, setCategory] = useState('');
   const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [sort, setSort] = useState('occurredAt');
   const me = useMe(); const accounts = useAccounts(); const categories = useCategories(); const voidTx = useVoidTransaction();
@@ -36,9 +42,30 @@ export default function TransactionsPage() {
     ...(to ? { to: zonedInputToIso(`${addCalendarDays(to, 1)}T00:00`, timezone) } : {}),
   }), [page, kind, account, category, from, to, sort, timezone]);
   const query = useTransactions(params);
+  const selected = selection ? [...selection.values()] : [];
+  const pageItems = query.isPlaceholderData ? [] : query.data?.data.filter(canAssignCategory) ?? [];
+  const pageSelected = pageItems.length > 0 && pageItems.every(item => selection?.has(item.id));
+  const limitReached = selected.length >= MAX_BULK_TRANSACTIONS;
+  const wouldExceedLimit = !pageSelected &&
+    selected.length + pageItems.filter(item => !selection?.has(item.id)).length > MAX_BULK_TRANSACTIONS;
+  const canAssignEvent = selected.length > 0 && selected.every(canAssignSpendingGroup);
+  const updateSelection = (items: Transaction[], checked: boolean) => {
+    setSelection(current => {
+      if (!current) return current;
+      const next = new Map(current);
+      for (const item of items) {
+        if (checked) next.set(item.id, item);
+        else next.delete(item.id);
+      }
+      return next.size <= MAX_BULK_TRANSACTIONS ? next : current;
+    });
+  };
+  const clearSelection = () => setSelection(current => current ? new Map() : null);
   const filterCount = [kind, account, category, from, to].filter(Boolean).length;
-  const resetFilters = () => { setKind(''); setAccount(''); setCategory(''); setFrom(''); setTo(''); setSort('occurredAt'); setPage(0); };
-  const filter = (setter: (value: string) => void) => (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setter(event.target.value); setPage(0); };
+  const resetFilters = () => { setKind(''); setAccount(''); setCategory(''); setFrom(''); setTo(''); setSort('occurredAt'); setPage(0); clearSelection(); };
+  const filter = (setter: (value: string) => void) => (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    setter(event.target.value); setPage(0); clearSelection();
+  };
   return <>
     <PageHeader eyebrow="Ledger" title="Transactions" description="Your money in and out. Transfers between your own accounts do not count as spending." action={<Button onClick={()=>setAdding(true)}>{t("Add transaction")}</Button>} />
     <Card className="mb-4 bg-surface/80 sm:mb-5"><div className="flex items-center justify-between gap-2"><button type="button" aria-expanded={filtersOpen} aria-controls={filtersId} onClick={()=>setFiltersOpen(value=>!value)} className="flex min-h-11 flex-1 items-center gap-2 rounded-xl text-sm font-semibold sm:hidden"><SlidersHorizontal className="size-4" />{t("Filters")}{filterCount>0&&<Badge>{filterCount}</Badge>}<ChevronDown className={`ml-auto size-4 transition-transform ${filtersOpen?"rotate-180":""}`} /></button>{(filterCount>0||sort!=="occurredAt")&&<Button variant="ghost" onClick={resetFilters}>{t("Clear filters")}</Button>}</div><div id={filtersId} className={`transaction-filter-grid grid-cols-2 gap-3 xl:grid-cols-3 ${filtersOpen?"mt-3 grid sm:mt-0":"hidden sm:grid"}`}>
@@ -50,27 +77,82 @@ export default function TransactionsPage() {
       <Field label="Sort by"><Select aria-label="Sort transactions" value={sort} onChange={filter(setSort)}><option value="occurredAt">{t("Newest occurrence")}</option><option value="createdAt">{t("Recently added")}</option><option value="amount">{t("Largest amount")}</option></Select></Field>
     </div></Card>
     {me.data?.bankingEnabled && <BankTransferPairing />}
+    {updatedCount > 0 && <p role="status" className="mb-3 text-sm font-medium text-brand">{t('{count} updated', { count: updatedCount })}</p>}
+    {(selection || pageItems.length > 0) && <div className="mb-3" role="group" aria-label={t('Transaction selection')}>
+      {selection ? <Card className="grid gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span aria-live="polite" className="text-sm font-semibold">{t('{count} selected', { count: selected.length })}</span>
+          <Button variant="ghost" onClick={() => setSelection(null)}>Cancel selection</Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" disabled={pageItems.length === 0 || wouldExceedLimit}
+            onClick={() => updateSelection(pageItems, !pageSelected)}>{pageSelected ? 'Deselect page' : 'Select page'}</Button>
+          <Button variant="ghost" disabled={selected.length === 0} onClick={clearSelection}>Clear selection</Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={!canAssignEvent} onClick={() => setBulkAction('event')}>Assign to event</Button>
+          <Button variant="secondary" disabled={selected.length === 0} onClick={() => setBulkAction('category')}>Set category</Button>
+        </div>
+        {selected.length > 0 && !canAssignEvent && <p className="text-xs text-muted">{t('Events accept expenses and separately recorded refunds.')}</p>}
+        {(limitReached || wouldExceedLimit) && <p className="text-xs text-muted">{t('Select up to {count} transactions at a time.', { count: MAX_BULK_TRANSACTIONS })}</p>}
+      </Card> : <Button variant="secondary" onClick={() => { setSelection(new Map()); setUpdatedCount(0); }}>Select transactions</Button>}
+    </div>}
     {query.isPending ? <LoadingState /> : query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} /> : query.data.data.length === 0 ? <EmptyState icon={<ReceiptText />} title="No transactions yet" description="Record an expense or income with Add transaction. Try clearing filters if you expected to see existing entries." /> : <>
-      <div className="grid gap-2 sm:gap-2.5">{query.data.data.map((transaction) => <TransactionRow key={transaction.id} item={transaction} timezone={timezone} accounts={accounts.data ?? []} categories={categories.data ?? []} onReimburse={() => { if (transaction.kind === 'income') {setMarkReceived(true);setEditing(transaction);} else {setReimbursing(transaction);setAdding(true);} }} onEdit={() => setEditing(transaction)} onProject={() => setAssigning(transaction)} onVoid={() => { if (confirm(t('Delete and fully reverse this transaction? Its audit record will be preserved.'))) voidTx.mutate(transaction.id); }} />)}</div>
+      <div className="grid gap-2 sm:gap-2.5">{query.data.data.map(transaction =>
+        <div key={transaction.id} className={selection ? 'grid grid-cols-[2.75rem_minmax(0,1fr)] items-center' : undefined}>
+          {selection && <label className="grid size-11 cursor-pointer place-items-center">
+            <input type="checkbox" className="size-4 accent-brand"
+              aria-label={t('Select transaction {name}', { name: transaction.description || transaction.merchant || formatMoney(transaction.amount, transaction.currency) })}
+              checked={selection.has(transaction.id)}
+              disabled={query.isPlaceholderData || !canAssignCategory(transaction) || (limitReached && !selection.has(transaction.id))}
+              onChange={event => updateSelection([transaction], event.target.checked)} />
+          </label>}
+          <TransactionRow item={transaction} timezone={timezone} selectionMode={selection !== null}
+            accounts={accounts.data ?? []} categories={categories.data ?? []}
+            onReimburse={() => {
+              if (transaction.kind === 'income') { setMarkReceived(true); setEditing(transaction); }
+              else { setReimbursing(transaction); setAdding(true); }
+            }}
+            onEdit={() => setEditing(transaction)}
+            onProject={() => setAssigning({ group: 'project', transaction })}
+            onEvent={() => setAssigning({ group: 'event', transaction })}
+            onVoid={() => { if (confirm(t('Delete and fully reverse this transaction? Its audit record will be preserved.'))) voidTx.mutate(transaction.id); }} />
+        </div>
+      )}</div>
       <div className="mt-4 flex items-center justify-between"><Button variant="secondary" disabled={page === 0 || query.isPlaceholderData} onClick={() => setPage((value) => value - 1)}>{t("Previous")}</Button><span className="text-xs text-muted">{t('{count} total', {count: query.data.meta.total})}</span><Button variant="secondary" disabled={query.isPlaceholderData || (page + 1) * 25 >= query.data.meta.total} onClick={() => setPage((value) => value + 1)}>{t("Next")}</Button></div>
     </>}
     {adding && reimbursing && <ReceivedPaymentPicker expense={reimbursing} onClose={()=>{setAdding(false);setReimbursing(undefined);}} onSelect={item=>{setAdding(false);setMarkReceived(true);setEditing(item);}}/>}
     {adding && !reimbursing && <QuickAdd open reimbursing={reimbursing} onClose={()=>{setAdding(false);setReimbursing(undefined);}}/>}
     <FormError error={voidTx.error}/>
-    {assigning && <TransactionProjectDialog transaction={assigning} onClose={() => setAssigning(null)} />}
+    {assigning && <TransactionGroupDialog {...assigning} onClose={() => setAssigning(null)} />}
+    {bulkAction && <BulkAssignmentDialog action={bulkAction} transactions={selected} onClose={() => setBulkAction(null)}
+      onSaved={count => { setBulkAction(null); setSelection(null); setPage(0); setUpdatedCount(count); }} />}
     <TransactionDialog linkedExpense={reimbursing} markReceived={markReceived} transaction={editing} accounts={accounts.data ?? []} categories={categories.data ?? []} timezone={timezone} onClose={() => {setEditing(null);setMarkReceived(false);setReimbursing(undefined);}} />
   </>;
 }
 
-export function TransactionRow({ item, timezone, accounts, categories, onEdit, onVoid, onReimburse, onProject }: { item: Transaction; timezone: string; accounts: Array<{ id: string; name: string }>; categories: Array<{ id: string; name: string; isSystem?: boolean }>; onReimburse?: () => void; onProject?: () => void; onEdit?: () => void; onVoid: () => void }) {
+export function TransactionRow({ item, timezone, accounts, categories, onEdit, onVoid, onReimburse, onProject, onEvent, selectionMode = false }: {
+  item: Transaction; timezone: string; accounts: Array<{ id: string; name: string }>;
+  categories: Array<{ id: string; name: string; isSystem?: boolean }>;
+  onReimburse?: () => void; onProject?: () => void; onEvent?: () => void; onEdit?: () => void; onVoid: () => void;
+  selectionMode?: boolean;
+}) {
   const {t}=useLanguage();
   const transfer = item.kind === 'transfer'; const income = !transfer && !item.sourceAccountId && Boolean(item.destinationAccountId); const icon = transfer ? <ArrowRightLeft /> : income ? <ArrowDownLeft /> : <ArrowUpRight />;
   const accountName = (id: string | null) => accounts.find((entry) => entry.id === id)?.name;
   const category = categories.find((entry) => entry.id === item.categoryId);
   const categoryName = category ? categoryLabel(category,t) : undefined;
+  const canAssign = canAssignSpendingGroup(item);
   const title = item.isLending ? t('Money lent to {name}', {name:item.loanBorrower ?? ''}) : item.description || item.merchant || categoryName || t(item.kind.replaceAll('_', ' '));
-  return <Card className={`transaction-row card-lift grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 p-3 sm:flex sm:gap-3 sm:p-4 ${item.voidedAt ? 'opacity-50' : ''}`}><span className={`grid size-11 shrink-0 place-items-center rounded-2xl ring-1 ring-inset ring-black/[.035] ${transfer ? 'bg-blue-50 text-blue-800' : income ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{icon}</span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-1.5"><p className="break-words font-semibold capitalize">{title}</p>{categoryName && title !== categoryName && <Badge><span>{categoryName}</span></Badge>}{!categoryName&&!transfer&&!item.isLending&&!item.reimbursementAllocations?.length&&<Badge>{t("Uncategorized")}</Badge>}{item.bankSynced&&<Badge tone="info">{t("Bank synced")}</Badge>}{item.projectName && <Badge><span translate="no">{item.projectName}</span></Badge>}{item.method === 'amortized' && <Badge tone="warning">{t("Spread cost")}</Badge>}{item.method === 'recurring' && <Badge tone="info">{t("Regular payment")}</Badge>}{transfer && <Badge tone="info">{t("Transfer")}</Badge>}{Boolean(item.reimbursementAllocations?.length)&&<Badge>{t('Covers {count} expenses',{count:item.reimbursementAllocations?.length ?? 0})}</Badge>}{item.isLending && <Badge tone="info">{t(Number(item.outstandingAmount ?? item.amount) === 0 ? 'Fully repaid' : Number(item.reimbursedAmount ?? '0') > 0 ? 'Partly repaid' : 'Awaiting repayment')}</Badge>}{item.kind==='reimbursement'&&<Badge tone="positive">{t("Paid back")}</Badge>}{item.kind==='refund'&&<Badge tone="positive">{t("Refund")}</Badge>}{item.voidedAt && <Badge>{t("Reversed")}</Badge>}</div><p className="mt-0.5 break-words text-xs text-muted">{transfer ? `${accountName(item.sourceAccountId)} → ${accountName(item.destinationAccountId)}` : accountName(item.sourceAccountId || item.destinationAccountId)} · {item.bankOccurredOn??formatInTimezone(item.occurredAt, timezone)}</p>{item.dailyImpact && <p className="mt-0.5 text-xs font-medium text-violet-800">{t('Utility:')} {formatMoney(item.dailyImpact, item.currency)}/{t('day')}</p>}</div><div className="transaction-amount col-span-2 min-w-0 text-right sm:shrink-0"><p className="money-value font-bold">{item.isLending ? '' : income ? '+' : transfer ? '↔' : '−'}{formatMoney(item.isLending ? item.outstandingAmount ?? item.amount : item.kind === 'expense' ? item.netExpenseAmount ?? item.amount : item.amount, item.currency)}</p>{item.isLending && <p className="mt-1 text-xs font-semibold text-blue-800">{t('Still owed to you')}{item.loanDueOn ? ` · ${t('Expected back by')} ${item.loanDueOn}` : ''}</p>}{item.kind === 'expense' && item.reimbursedAmount && !/^0(?:\.0+)?$/.test(item.reimbursedAmount) && <p className="mt-1 text-xs text-muted">{t('Paid {paid} · received back {returned}', { paid: formatMoney(item.amount, item.currency), returned: formatMoney(item.reimbursedAmount, item.currency) })}</p>}{item.originalTransactionId && <p className="mt-1 text-xs text-muted">{t('For: {expense}', { expense: item.originalTransactionTitle ?? t('Expense') })}</p>}{!item.voidedAt && <div className="mt-1 flex flex-wrap justify-end gap-1">
-      {onProject && !item.isLending && (item.kind === 'expense' || (item.kind === 'refund' && !item.refundMatchedToExpense)) &&
+  return <Card className={`transaction-row card-lift grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 p-3 sm:flex sm:gap-3 sm:p-4 ${item.voidedAt ? 'opacity-50' : ''}`}><span className={`grid size-11 shrink-0 place-items-center rounded-2xl ring-1 ring-inset ring-black/[.035] ${transfer ? 'bg-blue-50 text-blue-800' : income ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{icon}</span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-1.5"><p className="break-words font-semibold capitalize">{title}</p>{categoryName && title !== categoryName && <Badge><span>{categoryName}</span></Badge>}{!categoryName&&!transfer&&!item.isLending&&!item.reimbursementAllocations?.length&&<Badge>{t("Uncategorized")}</Badge>}{item.bankSynced&&<Badge tone="info">{t("Bank synced")}</Badge>}{item.projectName && <Badge><span translate="no">{item.projectName}</span></Badge>}
+      {item.eventId && item.eventName && <Link to={`/app/events?event=${item.eventId}`} translate="no"
+        className="max-w-full break-words rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:underline focus-visible:ring-2 focus-visible:ring-accent">
+        {item.eventName}
+      </Link>}{item.method === 'amortized' && <Badge tone="warning">{t("Spread cost")}</Badge>}{item.method === 'recurring' && <Badge tone="info">{t("Regular payment")}</Badge>}{transfer && <Badge tone="info">{t("Transfer")}</Badge>}{Boolean(item.reimbursementAllocations?.length)&&<Badge>{t('Covers {count} expenses',{count:item.reimbursementAllocations?.length ?? 0})}</Badge>}{item.isLending && <Badge tone="info">{t(Number(item.outstandingAmount ?? item.amount) === 0 ? 'Fully repaid' : Number(item.reimbursedAmount ?? '0') > 0 ? 'Partly repaid' : 'Awaiting repayment')}</Badge>}{item.kind==='reimbursement'&&<Badge tone="positive">{t("Paid back")}</Badge>}{item.kind==='refund'&&<Badge tone="positive">{t("Refund")}</Badge>}{item.voidedAt && <Badge>{t("Reversed")}</Badge>}</div><p className="mt-0.5 break-words text-xs text-muted">{transfer ? `${accountName(item.sourceAccountId)} → ${accountName(item.destinationAccountId)}` : accountName(item.sourceAccountId || item.destinationAccountId)} · {item.bankOccurredOn??formatInTimezone(item.occurredAt, timezone)}</p>{item.dailyImpact && <p className="mt-0.5 text-xs font-medium text-violet-800">{t('Utility:')} {formatMoney(item.dailyImpact, item.currency)}/{t('day')}</p>}</div><div className="transaction-amount col-span-2 min-w-0 text-right sm:shrink-0"><p className="money-value font-bold">{item.isLending ? '' : income ? '+' : transfer ? '↔' : '−'}{formatMoney(item.isLending ? item.outstandingAmount ?? item.amount : item.kind === 'expense' ? item.netExpenseAmount ?? item.amount : item.amount, item.currency)}</p>{item.isLending && <p className="mt-1 text-xs font-semibold text-blue-800">{t('Still owed to you')}{item.loanDueOn ? ` · ${t('Expected back by')} ${item.loanDueOn}` : ''}</p>}{item.kind === 'expense' && item.reimbursedAmount && !/^0(?:\.0+)?$/.test(item.reimbursedAmount) && <p className="mt-1 text-xs text-muted">{t('Paid {paid} · received back {returned}', { paid: formatMoney(item.amount, item.currency), returned: formatMoney(item.reimbursedAmount, item.currency) })}</p>}{item.originalTransactionId && <p className="mt-1 text-xs text-muted">{t('For: {expense}', { expense: item.originalTransactionTitle ?? t('Expense') })}</p>}{!selectionMode && !item.voidedAt && <div className="mt-1 flex flex-wrap justify-end gap-1">
+      {canAssign && onEvent && <Button type="button" variant="ghost" className="px-2 py-1 text-xs" onClick={onEvent}>
+        {t(item.eventId ? 'Change event' : 'Assign to event')}
+      </Button>}
+      {canAssign && onProject &&
         <Button type="button" variant="ghost" className="px-2 py-1 text-xs" onClick={onProject}>
           {t(item.projectId ? 'Change project' : 'Assign to project')}
         </Button>}{['expense','income'].includes(item.kind) && onReimburse && <button onClick={onReimburse} className="control-press inline-flex min-h-11 items-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-brand hover:bg-brand/[.06] focus-visible:ring-2 focus-visible:ring-accent"><Undo2 className="size-3" />{t(item.isLending ? 'Link repayment' : 'Someone paid me back')}</button>}<button disabled={!onEdit} aria-label={t('Edit transaction')} onClick={onEdit} className="control-press inline-flex min-h-11 items-center gap-1 rounded-lg px-1.5 text-xs text-muted outline-none hover:bg-brand/[.06] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent active:scale-95"><Pencil className="size-3" />{t('Edit')}</button><button aria-label={t('Delete and reverse transaction')} onClick={onVoid} className="control-press inline-flex min-h-11 items-center gap-1 rounded-lg px-1.5 text-xs text-muted outline-none hover:bg-rose-50 hover:text-rose-800 focus-visible:ring-2 focus-visible:ring-accent active:scale-95"><Trash2 className="size-3" />{t('Delete')}</button></div>}</div></Card>;
@@ -83,7 +165,7 @@ function BankTransferPairing() {
   const qc=useQueryClient();
   const [debit,setDebit]=useState(''); const [credit,setCredit]=useState('');
   const candidates=useQuery({queryKey:['banking','transfers'],queryFn:async()=>(await apiRequest<ApiEnvelope<PairCandidate[]>>('/api/banking/transfers/candidates')).data,retry:false});
-  const pair=useMutation({mutationFn:()=>apiRequest('/api/banking/transfers/pair',{method:'POST',...jsonBody({debitId:debit,creditId:credit})}),onSuccess:async()=>{setDebit('');setCredit('');await Promise.all([qc.invalidateQueries({queryKey:['banking']}),qc.invalidateQueries({queryKey:keys.transactions}),qc.invalidateQueries({queryKey:keys.accounts}),qc.invalidateQueries({queryKey:keys.dashboard})]);}});
+  const pair=useMutation({mutationFn:()=>apiRequest('/api/banking/transfers/pair',{method:'POST',...jsonBody({debitId:debit,creditId:credit})}),onSuccess:async()=>{setDebit('');setCredit('');await Promise.all([qc.invalidateQueries({queryKey:['banking']}),qc.invalidateQueries({queryKey:keys.transactions}),qc.invalidateQueries({queryKey:keys.accounts}),qc.invalidateQueries({queryKey:keys.dashboard}),qc.invalidateQueries({queryKey:keys.projects}),qc.invalidateQueries({queryKey:keys.events})]);}});
   if(candidates.isError||!candidates.data?.length) return null;
   return <Card className="mb-5"><h2 className="flex items-center gap-2 font-bold"><ArrowRightLeft className="size-5"/>{t("Pair your own transfers")}</h2><p className="mt-1 text-sm text-muted">{t("Choose opposite, unedited booked movements between your own accounts. Their original amounts and currencies remain intact.")}</p><div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2"><Field label="Money sent"><Select value={debit} onChange={event=>setDebit(event.target.value)}><option value="">{t("Choose debit")}</option>{candidates.data.filter(item=>item.direction==='debit').map(item=><option translate="no" key={item.id} value={item.id}>{item.occurredOn} · {item.accountName} · {formatMoney(item.amount,item.currency)}{item.merchant?` · ${item.merchant}`:''}</option>)}</Select></Field><Field label="Money received"><Select value={credit} onChange={event=>setCredit(event.target.value)}><option value="">{t("Choose credit")}</option>{candidates.data.filter(item=>item.direction==='credit').map(item=><option translate="no" key={item.id} value={item.id}>{item.occurredOn} · {item.accountName} · {formatMoney(item.amount,item.currency)}{item.merchant?` · ${item.merchant}`:''}</option>)}</Select></Field></div><Button className="mt-3" disabled={!debit||!credit||pair.isPending} onClick={()=>pair.mutate()}>{t("Pair transfer")}</Button><FormError error={pair.error}/></Card>;
 }
@@ -122,8 +204,7 @@ export function TransactionDialog({ linkedExpense, markReceived = false, transac
     (form.kind === 'adjustment' && transaction.destinationAccountId !== null);
   const accountOptions = accounts.filter((item) => item.currency === form.currency &&
     (!item.isArchived || item.id === transaction.sourceAccountId || item.id === transaction.destinationAccountId));
-  const categoryKind = ['income', 'asset_sale', 'liability_drawdown'].includes(form.kind) ||
-    (form.kind === 'adjustment' && hasDestination) ? 'income' : 'expense';
+  const categoryKind = transactionCategoryKind(form.kind, hasDestination);
   const categoryOptions = categories.filter((item) =>
     (!item.isArchived || item.id === transaction.categoryId) &&
     (item.kind === 'both' || item.kind === categoryKind));

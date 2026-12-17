@@ -1,10 +1,11 @@
 import { ArrowLeft, FolderOpen, Link2, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useCreateProject, useMe, useProjectEntries, useProjects, useSetTransactionProject, useTransactions, useUpdateProject } from '../api/queries';
+import { useCreateProject, useMe, useProjectEntries, useProjects, useSetTransactionGroup, useUpdateProject } from '../api/queries';
 import type { Project } from '../api/types';
 import { CurrencySelect } from '../components/CurrencySelect';
-import { Badge, Button, Card, EmptyState, ErrorState, Field, FormError, Input, LoadingState, Modal, PageHeader, Select } from '../components/ui';
+import { Badge, Button, Card, EmptyState, ErrorState, Field, FormError, Input, LoadingState, Modal, PageHeader } from '../components/ui';
+import { SpendingGroupPicker } from '../features/SpendingGroupPicker';
 import { useLanguage } from '../i18n';
 import { formatInTimezone } from '../utils/dateTime';
 import { decimalSign, formatExactMoney, moneyInputValue } from '../utils/money';
@@ -110,7 +111,7 @@ function ProjectDetails({ project, timezone }: { project: Project; timezone: str
   const lastPage = Math.max(0, Math.ceil(project.entryCount / pageSize) - 1);
   const visiblePage = Math.min(page, lastPage);
   const entries = useProjectEntries(project.id, pageSize, visiblePage * pageSize);
-  const change = useSetTransactionProject();
+  const change = useSetTransactionGroup('project');
   const update = useUpdateProject(project.id);
 
   return <div className="grid gap-4">
@@ -146,7 +147,7 @@ function ProjectDetails({ project, timezone }: { project: Project; timezone: str
           <div className="text-right">
             <p className="money-value font-semibold">{formatExactMoney(item.netAmount, item.currency)}</p>
             <Button variant="ghost" className="px-2" disabled={change.isPending}
-              onClick={() => change.mutate({ transactionId: item.id, projectId: null })}>Unlink</Button>
+              onClick={() => change.mutate({ transactionId: item.id, groupId: null })}>Unlink</Button>
           </div>
         </li>)}
       </ul></Card>}
@@ -158,53 +159,6 @@ function ProjectDetails({ project, timezone }: { project: Project; timezone: str
     <div><Button variant="secondary" loading={update.isPending} onClick={() => update.mutate({ isArchived: !project.isArchived })}>
       {project.isArchived ? 'Restore project' : 'Archive project'}
     </Button></div>
-    {picking && <ProjectTransactionPicker project={project} timezone={timezone} onClose={() => setPicking(false)} />}
+    {picking && <SpendingGroupPicker group="project" id={project.id} currency={project.currency} timezone={timezone} onClose={() => setPicking(false)} />}
   </div>;
-}
-
-function ProjectTransactionPicker({ project, timezone, onClose }: { project: Project; timezone: string; onClose: () => void }) {
-  const { t } = useLanguage();
-  const [kind, setKind] = useState('expense');
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(0);
-  const query = useTransactions(new URLSearchParams({
-    kind, currency: project.currency, projectLinkable: 'true', search, limit: String(pageSize), offset: String(page * pageSize),
-  }));
-  const change = useSetTransactionProject();
-
-  return <Modal open title="Link existing transaction" onClose={onClose} closeDisabled={change.isPending}
-    description="Bank-matched refunds and reimbursements follow their purchases. You can also link a separately recorded refund.">
-    <div className="grid gap-3">
-      <Field label="Type"><Select value={kind} onChange={event => { setKind(event.target.value); setPage(0); }}>
-        <option value="expense">{t('Expenses')}</option><option value="refund">{t('Refunds')}</option>
-      </Select></Field>
-      <Field label="Search transactions"><Input type="search" maxLength={120} value={search}
-        onChange={event => { setSearch(event.target.value); setPage(0); }} /></Field>
-      <FormError error={change.error} />
-      {query.isPending ? <LoadingState /> : query.isError ? <ErrorState error={query.error} retry={query.refetch} /> :
-        query.data.data.length === 0 ? <p className="py-4 text-sm text-muted">{t('No matching transactions in {currency}.', { currency: project.currency })}</p> :
-        <ul className="divide-y divide-brand/10">
-          {query.data.data.map(item => {
-            const alreadyLinked = item.projectId === project.id;
-            return <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <div className="min-w-0 flex-1 basis-40 break-words">
-                <p className="text-sm font-semibold">{item.description || item.merchant || t(kind === 'refund' ? 'Refund' : 'Expense')}</p>
-                <p className="mt-1 text-xs text-muted">{item.bankOccurredOn ?? formatInTimezone(item.occurredAt, timezone)} · {formatExactMoney(item.amount, item.currency)}</p>
-                {item.projectName && <span className="text-xs text-muted" translate="no">{item.projectName}</span>}
-              </div>
-              <Button variant="secondary" disabled={alreadyLinked || change.isPending || query.isPlaceholderData}
-                loading={change.isPending && change.variables?.transactionId === item.id}
-                onClick={() => change.mutate({ transactionId: item.id, projectId: project.id }, { onSuccess: onClose })}>
-                {t(alreadyLinked ? 'Linked' : item.projectId ? 'Move here' : 'Link')}
-              </Button>
-            </li>;
-          })}
-        </ul>}
-      {(page > 0 || (query.data?.meta.total ?? 0) > pageSize) && <div className="flex justify-between">
-        <Button variant="secondary" disabled={!page || query.isPlaceholderData || change.isPending} onClick={() => setPage(page - 1)}>Previous</Button>
-        <Button variant="secondary" disabled={(page + 1) * pageSize >= (query.data?.meta.total ?? 0) || query.isPlaceholderData || change.isPending}
-          onClick={() => setPage(page + 1)}>Next</Button>
-      </div>}
-    </div>
-  </Modal>;
 }

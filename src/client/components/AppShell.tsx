@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BarChart3, CalendarClock, CircleDollarSign, FolderOpen, Landmark, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, Settings, Shapes, WalletCards } from 'lucide-react';
+import { BarChart3, CalendarClock, CalendarDays, CircleDollarSign, FolderOpen, Landmark, LayoutDashboard, LogOut, Menu, Plus, ReceiptText, Settings, Shapes, WalletCards } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api/client';
@@ -9,7 +9,7 @@ import { useLanguage } from '../i18n';
 import { Button, FormError, Modal } from './ui';
 
 const primary = [{ to: '/app', label: 'Home', icon: LayoutDashboard, end: true }, { to: '/app/transactions', label: 'Transactions', icon: ReceiptText }, { to: '/app/accounts', label: 'Accounts', icon: WalletCards }];
-const secondary = [{ to: '/app/projects', label: 'Projects', icon: FolderOpen }, { to: '/app/assets', label: 'Assets', icon: BarChart3 }, { to: '/app/banking', label: 'Banking', icon: Landmark }, { to: '/app/liabilities', label: 'Debts & loans', icon: Landmark }, { to: '/app/recurring', label: 'Regular payments', icon: CalendarClock }, { to: '/app/categories', label: 'Categories', icon: Shapes }, { to: '/app/settings', label: 'Settings', icon: Settings }];
+const secondary = [{ to: '/app/projects', label: 'Projects', icon: FolderOpen }, { to: '/app/events', label: 'Events', icon: CalendarDays }, { to: '/app/assets', label: 'Assets', icon: BarChart3 }, { to: '/app/banking', label: 'Banking', icon: Landmark }, { to: '/app/liabilities', label: 'Debts & loans', icon: Landmark }, { to: '/app/recurring', label: 'Regular payments', icon: CalendarClock }, { to: '/app/categories', label: 'Categories', icon: Shapes }, { to: '/app/settings', label: 'Settings', icon: Settings }];
 type NavigationItem = (typeof primary)[number] | (typeof secondary)[number];
 
 function NavItem({ item, onClick, light = false }: { item: NavigationItem; onClick?: () => void; light?: boolean }) {

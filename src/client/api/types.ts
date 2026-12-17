@@ -38,6 +38,8 @@ export interface Transaction {
   categoryLocked?: boolean;
   projectId?: string | null;
   projectName?: string | null;
+  eventId?: string | null;
+  eventName?: string | null;
   refundMatchedToExpense?: boolean;
 }
 export interface ProjectInput { name: string; budget: DecimalString; currency: CurrencyCode }
@@ -50,7 +52,7 @@ export interface Project extends ProjectInput {
   reimbursementTotal: DecimalString;
   entryCount: number;
 }
-export interface ProjectEntry {
+export interface SpendingGroupEntry {
   id: string;
   kind: 'expense' | 'refund';
   currency: CurrencyCode;
@@ -62,6 +64,25 @@ export interface ProjectEntry {
   reimbursedAmount: DecimalString;
   netAmount: DecimalString;
 }
+export interface EventRecord { id: string; name: string }
+export interface EventCategory {
+  categoryId: string | null;
+  categoryName: string | null;
+  isSystem: boolean;
+  currency: CurrencyCode;
+  spent: DecimalString;
+}
+export interface EventSpending extends EventRecord {
+  totals: Array<{
+    currency: CurrencyCode;
+    spent: DecimalString;
+    refundTotal: DecimalString;
+    reimbursementTotal: DecimalString;
+    entryCount: number;
+  }>;
+  categories: EventCategory[];
+}
+export type EventEntry = SpendingGroupEntry & Pick<EventCategory, 'categoryId' | 'categoryName' | 'isSystem'>;
 export interface Asset {
   id: string; name: string; classification: 'depreciating' | 'appreciating' | 'custom'; currency: string;
   acquisitionDate: string; cumulativePrincipal: DecimalString; currentValue: DecimalString;
@@ -116,6 +137,7 @@ export interface AccountInput { currentBalance?: string; expectedCurrentBalance?
 export interface CategoryInput { name: string; kind: Category['kind']; color: string | null; icon: string | null }
 export interface TransactionInput { isLending?: boolean; loanBorrower?: string | null; loanDueOn?: string | null; reimbursementAllocations?: Array<{expenseId:string;amount:string}>; originalTransactionId?: string | null; kind: TransactionKind; method: TransactionMethod; sourceAccountId: string | null; destinationAccountId: string | null; categoryId: string | null; assetId: string | null; liabilityId: string | null; recurringRuleId: string | null; amount: string; currency: string; occurredAt: string; description: string | null; merchant: string | null; amortizationStart: string | null; amortizationEnd: string | null }
 export type PaymentScheduleInput = Pick<RecurringInput, 'name' | 'intervalCount' | 'intervalUnit' | 'startsOn' | 'nextDueOn' | 'endsOn'>;
+export type TransactionCreateInput = TransactionInput & { eventId?: string };
 export type TransactionUpdateInput = TransactionInput & { paymentSchedule?: PaymentScheduleInput };
 export interface AssetInput { name: string; classification: Asset['classification']; currency: string; acquisitionDate: string; initialContribution: string; currentValue: string; depreciation: Asset['depreciation']; usefulLifeDays: number | null; residualValue: string | null; notes: string | null }
 export interface LiabilityInput { name: string; lender: string | null; currency: string; originalPrincipal: string; outstandingBalance: string; annualInterestRate: string; openedOn: string; dueOn: string | null; status: Liability['status']; notes: string | null }

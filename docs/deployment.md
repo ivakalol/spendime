@@ -275,6 +275,17 @@ Run the migration as the schema owner so the existing default grants apply.
 The app's startup checks require both project tables to have row-level security.
 Fresh Compose volumes apply the migration during initialization.
 
+## Events
+
+On an existing volume, apply `016_events.sql` as the schema owner after
+`015_project_budgets.sql` and before starting the new application:
+
+```bash
+docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < database/init/016_events.sql
+```
+
+Fresh Compose volumes apply both migrations during initialization.
+
 ## Resource budget
 
 For an existing installation, apply the additive bank history cutoff migration

@@ -13,6 +13,21 @@ const account={id:'a',name:'Cash',kind:'cash',currency:'EUR',openingBalance:'0',
 function setup(reimbursing?: Transaction){const client=new QueryClient({defaultOptions:{queries:{retry:false,staleTime:Infinity},mutations:{retry:false}}});client.setQueryData(keys.me,{id:'u',email:'u@example.com',displayName:'User',baseCurrency:'EUR',timezone:'UTC',emailVerifiedAt:null,createdAt:''});client.setQueryData([...keys.accounts,false],[account,{...account,id:'b',name:'Savings'}]);client.setQueryData([...keys.categories,false],[{id:'food',name:'Food',kind:'expense',isArchived:false},{id:'salary',name:'Salary',kind:'income',isArchived:false}]);client.setQueryData([...keys.assets,false],[]);client.setQueryData([...keys.liabilities,false],[]);client.setQueryData([...keys.transactions,new URLSearchParams({kind:'expense',search:'',limit:'25',offset:'0',sort:'occurredAt',direction:'desc'}).toString()],{data:[dinner],meta:{total:1}});render(<QueryClientProvider client={client}><MemoryRouter><QuickAdd open reimbursing={reimbursing} onClose={vi.fn()}/></MemoryRouter></QueryClientProvider>);return client}
 afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks()});
 describe('quick entry',()=>{
+  it('can save an expense with both its regular category and an event', async () => {
+    const client = setup();
+    client.setQueryData(keys.events, [{ id: 'trip', name: 'Serbia trip' }]);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_resource, options) =>
+      Response.json({ data: options?.method === 'POST' ? { id: 'dinner' } : [] }));
+    await userEvent.type(screen.getByLabelText('Amount'), '45');
+    await userEvent.selectOptions(screen.getByLabelText('Pay from'), 'a');
+    await userEvent.selectOptions(screen.getByLabelText('Category'), 'food');
+    await userEvent.selectOptions(await screen.findByLabelText('Event'), 'trip');
+    await userEvent.click(screen.getByRole('button', { name: 'Save entry' }));
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([, options]) => options?.method === 'POST');
+      expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ kind: 'expense', categoryId: 'food', eventId: 'trip' });
+    });
+  });
   it('prefills the category and account when opened from a shared expense',()=>{
     setup({...dinner,description:'Dinner with friends'});
     expect(screen.getByRole('radio',{name:'Paid back'})).toHaveAttribute('aria-checked','true');
