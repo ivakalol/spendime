@@ -67,7 +67,7 @@ jobs:
       - name: Build ARM64 runtime image
         run: |
           IMAGE_TAG="ghcr.io/ivakalol/spendime:sha-$GITHUB_SHA"
-          docker buildx build --platform linux/arm64 --load --tag "$IMAGE_TAG" \
+          docker buildx build --platform linux/arm64 --provenance=false --load --tag "$IMAGE_TAG" \
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" .
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE_TAG")" = linux/arm64
@@ -98,8 +98,18 @@ jobs:
         run: |
           printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null' EXIT
-          docker push "$IMAGE_TAG" | tee "$RUNNER_TEMP/spendime-push.log"
-          digest=$(awk '/digest: sha256:/ {print $(NF-2)}' "$RUNNER_TEMP/spendime-push.log")
+          push_log="$RUNNER_TEMP/spendime-push.log"
+          for attempt in 1 2 3; do
+            if docker push "$IMAGE_TAG" 2>&1 | tee "$push_log"; then
+              break
+            fi
+            if [[ $attempt == 3 ]] || ! grep -Eqi 'unknown blob|blob unknown' "$push_log"; then
+              exit 1
+            fi
+            printf 'Registry reported an unknown blob on attempt %s. Retrying the same image.\n' "$attempt"
+            sleep "$((attempt * 5))"
+          done
+          digest=$(awk '/digest: sha256:/ {print $(NF-2)}' "$push_log")
           [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
           printf 'image=%s@%s\n' "${IMAGE_TAG%%:*}" "$digest" >> "$GITHUB_OUTPUT"
 
