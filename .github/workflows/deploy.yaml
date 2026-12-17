@@ -1,35 +1,143 @@
-name: Deploy Spendime
+name: Spendime CI and production
 
 on:
+  pull_request:
   push:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  sync-deploy:
-    runs-on: ubuntu-latest
-
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    # These credentials only exist in disposable databases on hosted runners.
+    env: &ci_database
+      POSTGRES_DB: spendime_ci
+      POSTGRES_USER: spendime_ci_admin
+      POSTGRES_PASSWORD: ci_admin_password
+      APP_DB_USER: spendime_ci_app
+      APP_DB_PASSWORD: ci_app_password
+      POSTGRES_HOST_PORT: '55432'
+      DATABASE_URL: postgresql://spendime_ci_app:ci_app_password@postgres:5432/spendime_ci
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-
-      - name: Sync main to deploy
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - &start_database
+        name: Start disposable PostgreSQL
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          docker compose up --detach --wait --wait-timeout 120 postgres
+          # The bootstrap server briefly accepts socket connections before TCP is ready.
+          timeout 90 bash -c 'until docker compose exec -T postgres pg_isready -h 127.0.0.1; do sleep 2; done'
+      - name: Run unit and PostgreSQL integration tests
+        env:
+          TEST_DATABASE_URL: postgresql://spendime_ci_app:ci_app_password@127.0.0.1:55432/spendime_ci
+        run: npm test
+      - name: Check deployment script syntax
+        run: bash -n scripts/deploy-production.sh
 
-          git checkout -B deploy
-          git push origin deploy --force
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    env: *ci_database
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build ARM64 runtime image
+        run: |
+          IMAGE_TAG="ghcr.io/ivakalol/spendime:sha-$GITHUB_SHA"
+          docker buildx build --platform linux/arm64 --load --tag "$IMAGE_TAG" \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE_TAG")" = linux/arm64
+          printf 'IMAGE_TAG=%s\n' "$IMAGE_TAG" >> "$GITHUB_ENV"
+      - *start_database
+      - name: Smoke-test the image and production Compose configuration
+        run: |
+          export SPENDIME_APP_IMAGE="$IMAGE_TAG" SPENDIME_WORKER_IMAGE="$IMAGE_TAG"
+          sudo install -D -m 0444 /dev/null /home/ivko/.config/spendime/secrets/enable-banking-production.pem
+          prod=(docker compose -f docker-compose.yml -f docker-compose.production.yml)
+          "${prod[@]}" --profile '*' config --format json | jq -e '
+            ([.services | keys[]] == ["app", "banking-worker", "postgres"])
+            and all(.services[]; has("build") | not)
+            and .volumes.postgres_data.external
+          ' >/dev/null
+          "${prod[@]}" run --rm --no-deps --pull never -T app node dist/src/server/check-database.js
+          "${prod[@]}" up --detach --no-deps --no-build --pull never --wait --wait-timeout 150 app
+          "${prod[@]}" run --rm --no-deps --pull never -T banking-worker
+          docker compose exec -T postgres sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "ALTER TABLE events RENAME TO events_ci_hidden"'
+          if "${prod[@]}" run --rm --no-deps --pull never -T app node dist/src/server/check-database.js; then
+            echo 'Database preflight unexpectedly accepted a missing required table.' >&2
+            exit 1
+          fi
+      - name: Push the tested image to GHCR
+        id: push
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          docker push "$IMAGE_TAG" | tee "$RUNNER_TEMP/spendime-push.log"
+          digest=$(awk '/digest: sha256:/ {print $(NF-2)}' "$RUNNER_TEMP/spendime-push.log")
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf 'image=%s@%s\n' "${IMAGE_TAG%%:*}" "$digest" >> "$GITHUB_OUTPUT"
 
   deploy-to-pi:
-    needs: sync-deploy
-    runs-on: self-hosted
-
+    if: vars.SPENDIME_PRODUCTION_ENABLED == 'true'
+    needs: publish
+    runs-on: [self-hosted, linux, ARM64, spendime-production]
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: spendime-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
     steps:
-      - name: Update Spendime
-        run: bash /home/ivko/update-spendime.sh
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pull and deploy the verified digest
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_REF: ${{ needs.publish.outputs.image }}
+        run: |
+          head_sha=$(printf 'header = "Authorization: Bearer %s"\n' "$GHCR_TOKEN" |
+            curl --fail --silent --show-error --config - \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/git/ref/heads/main" | jq -er .object.sha)
+          if [[ $head_sha != "$GITHUB_SHA" ]]; then
+            echo 'A newer revision is on main. Skipping this rollout.'
+            exit 0
+          fi
+
+          export SPENDIME_REGISTRY_CONFIG
+          SPENDIME_REGISTRY_CONFIG=$(mktemp -d "$RUNNER_TEMP/spendime-registry.XXXXXX")
+          trap 'rm -f -- "$SPENDIME_REGISTRY_CONFIG/config.json"; rmdir -- "$SPENDIME_REGISTRY_CONFIG"' EXIT
+          umask 077
+          printf '%s\n' "$GHCR_TOKEN" | jq -Rn --arg user "$GITHUB_ACTOR" \
+            '{auths: {"ghcr.io": {auth: (($user + ":" + input) | @base64)}}}' \
+            > "$SPENDIME_REGISTRY_CONFIG/config.json"
+          unset GHCR_TOKEN
+          bash scripts/deploy-production.sh deploy "$IMAGE_REF"

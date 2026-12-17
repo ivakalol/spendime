@@ -1,0 +1,18 @@
+services:
+  app:
+    build: !reset null
+    image: ${SPENDIME_APP_IMAGE:?Set SPENDIME_APP_IMAGE through the deployment script}
+    platform: linux/arm64
+    pull_policy: never
+
+  banking-worker:
+    build: !reset null
+    image: ${SPENDIME_WORKER_IMAGE:?Set SPENDIME_WORKER_IMAGE through the deployment script}
+    platform: linux/arm64
+    pull_policy: never
+
+  auth-test: !reset null
+
+volumes:
+  postgres_data:
+    external: true
