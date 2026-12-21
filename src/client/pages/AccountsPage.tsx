@@ -1,3 +1,5 @@
+import { useInterface } from '../experimental/Interface';
+import { Link } from 'react-router-dom';
 import { moneyUnits, moneyDecimal } from '../../shared/moneyMath';
 import { CurrencySelect } from '../components/CurrencySelect';
 import { Archive, Pencil, Plus, RotateCcw, Trash2, WalletCards } from 'lucide-react';
@@ -11,16 +13,20 @@ import { useLanguage } from '../i18n';
 const blank: AccountInput = { name: '', kind: 'checking', currency: 'EUR', openingBalance: '0', institution: null, color: '#315f61', icon: null };
 
 export default function AccountsPage() {
+  const { experimental } = useInterface();
   const {t}=useLanguage();
+  const banking = useMe().data?.bankingAccess;
   const query = useAccounts(true);
   const [editing, setEditing] = useState<Account | null | undefined>();
   return <>
-    <PageHeader eyebrow="Liquid funds" title="Money accounts" description="Cash, bank accounts and cards, each in its own currency. Balances reflect the transactions you record." action={<Button onClick={() => setEditing(null)}><Plus className="size-4" />{t("Add account")}</Button>} />
-    {query.isPending ? <LoadingState /> : query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} /> : query.data.length === 0 ? <EmptyState icon={<WalletCards />} title="No accounts yet" description="Add cash, a card, or savings account to start recording money movement." action={<Button onClick={() => setEditing(null)}>{t("Create account")}</Button>} /> : <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">{query.data.map((item) => <Card key={item.id} className={`mobile-entity-card card-lift overflow-hidden ${item.isArchived ? 'opacity-55' : ''}`}>
+    <PageHeader eyebrow="Liquid funds" title={experimental ? 'Accounts' : 'Money accounts'} description="Cash, bank accounts and cards, each in its own currency. Balances reflect the transactions you record." action={<Button onClick={() => setEditing(null)}><Plus className="size-4" />{t("Add account")}</Button>} />
+    {experimental && banking && <div className="xp-related"><Link to="/app/banking">{t('Bank connections')} →</Link></div>}
+    {query.isPending ? <LoadingState /> : query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} /> : query.data.length === 0 ? <EmptyState icon={<WalletCards />} title="No accounts yet" description="Add cash, a card, or savings account to start recording money movement." action={<Button onClick={() => setEditing(null)}>{t("Create account")}</Button>} /> : <div className={experimental ? 'xp-accounts' : 'grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3'}>{query.data.map((item) => <Card key={item.id} className={`mobile-entity-card card-lift overflow-hidden ${item.isArchived ? 'opacity-55' : ''}`}>
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: item.color ?? '#315f61' }} />
       <div className="mb-5 flex items-start justify-between"><span className="grid size-11 place-items-center rounded-2xl text-white shadow-sm ring-1 ring-black/5" style={{ backgroundColor: item.color ?? '#315f61' }}><WalletCards className="size-5" /></span>{item.isArchived ? <Badge>{t("Archived")}</Badge> : <Badge tone="info">{item.kind}</Badge>}</div>
       <h2 className="break-words font-bold tracking-tight">{item.name}</h2><p className="mt-0.5 text-sm text-muted">{item.institution || item.currency}</p>
       <p data-long-value={formatMoney(item.currentBalance, item.currency).length > 12 || undefined} className="money-value mt-5 text-2xl font-bold">{formatMoney(item.currentBalance, item.currency)}</p><p className="mt-1 text-xs text-muted">{t('Opening')} {formatMoney(item.openingBalance, item.currency)}</p>
+      {experimental && <Link className="xp-link" to={'/app/transactions?account=' + encodeURIComponent(item.id)}>{t('View activity')} →</Link>}
       {item.isArchived ? <ArchivedAccountActions account={item} /> : <Button variant="ghost" className="mt-4 -ml-2 px-2" onClick={() => setEditing(item)}><Pencil className="size-4" />{t("Manage")}</Button>}
     </Card>)}</div>}
     <AccountDialog value={editing} open={editing !== undefined} onClose={() => setEditing(undefined)} />

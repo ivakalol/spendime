@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spendime interface comparison</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#102d2f;background:#f6f5ef;font:15px/1.45 system-ui,sans-serif}
+header{background:#102d2f;color:white;padding:20px max(16px,4vw)}
+h1{font-size:1.35rem;margin:0 0 6px;letter-spacing:-.03em}
+p{margin:0;font-size:.88rem}
+header p{color:#d2dfd8}
+main{padding:18px max(16px,4vw) 40px}
+nav,div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav{justify-content:space-between}
+button,select{font:inherit;border:1px solid #c4d2cc;background:white;color:#102d2f;border-radius:10px;padding:8px 14px;min-height:44px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#1a544c}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin:auto}
+section.phone{max-width:800px}
+figure{margin:0}
+figcaption{font-weight:650;margin:20px 0 8px}
+img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid #d5dad3}
+aside{display:flex;gap:16px;flex-wrap:wrap;padding-top:24px}
+a{color:#175f55}
+#note{margin-top:14px;color:#546664}
+@media(max-width:680px){section{grid-template-columns:1fr}section.phone{max-width:390px}select{max-width:100%}}
+</style>
+<body><header><h1>Spendime interface comparison</h1><p>Fictional records · October 19, 2026 · Open a screenshot to inspect it at full size.</p></header>
+<main>
+<nav aria-label="Screenshot controls">
+<select id="page" aria-label="Screen">
+<option value="home">Overview</option>
+<option value="transactions">Transactions</option>
+<option value="quick">Quick Add</option>
+<option value="accounts">Accounts</option>
+<option value="banking">Banking</option>
+<option value="banking-reconciliation">Bank reconciliation</option>
+<option value="categories">Categories</option>
+<option value="projects">Projects</option>
+<option value="events">Events</option>
+<option value="assets">Assets</option>
+<option value="liabilities">Debts and loans</option>
+<option value="recurring">Regular payments</option>
+<option value="settings">Settings</option>
+<option value="more">More menu</option>
+</select>
+<div><button id="phone" aria-pressed="false">Phone · 390</button><button id="desktop" aria-pressed="true">Desktop · 1440</button></div>
+</nav>
+<p id="note" role="status"></p>
+<section>
+<figure><figcaption>Classic before the change</figcaption><a><img alt=""></a></figure>
+<figure><figcaption>Experimental</figcaption><a><img alt=""></a></figure>
+</section>
+<aside aria-label="Additional captures">
+<a href="after-390-actions.png">Expanded transaction</a>
+<a href="afterbg-320-settings.png">Bulgarian settings at 320px</a>
+<a href="real-phone.png">WebKit demo</a>
+<a href="real-desktop.png">Chrome demo</a>
+</aside>
+</main>
+<script>
+const page=document.querySelector('select'),phone=document.querySelector('#phone'),desktop=document.querySelector('#desktop');
+function render(mobile){
+ const more=page.value==='more';
+ mobile=mobile||more;
+ desktop.disabled=more;
+ phone.setAttribute('aria-pressed',String(mobile));
+ desktop.setAttribute('aria-pressed',String(!mobile));
+ document.querySelector('section').classList.toggle('phone',mobile);
+ const width=mobile?390:1440;
+ const name=page.selectedOptions[0].textContent;
+ document.querySelector('#note').textContent=name+' · '+width+' × '+(mobile?844:960)+(page.value==='settings'?' · Classic now includes the interface selector.':'');
+ document.querySelectorAll('figure').forEach((figure,i)=>{
+   const path=(more?(i?'after':'before'):(i?'experimental':'classic'))+'-'+width+'-'+page.value+'.png';
+   figure.querySelector('a').href=path;
+   const img=figure.querySelector('img');
+   img.alt=name+', '+figure.querySelector('figcaption').textContent;
+   img.src=path;
+ });
+}
+phone.onclick=()=>render(true);
+desktop.onclick=()=>render(false);
+page.onchange=()=>render(phone.getAttribute('aria-pressed')==='true');
+render(innerWidth<900);
+</script>
+</body></html>

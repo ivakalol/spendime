@@ -1,3 +1,5 @@
+import { useInterface } from '../experimental/Interface';
+import { PanelsTopLeft } from 'lucide-react';
 import { CalendarDays, Check, Globe2, Save, ShieldCheck, UserRound } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -10,6 +12,7 @@ import { useLanguage, type Language } from '../i18n';
 import { browserTimezone, todayInTimezone } from '../utils/dateTime';
 
 export default function SettingsPage() {
+  const { experimental, choose, temporary } = useInterface();
   const me = useMe(), save = useSavePreferences();
   const { language, setLanguage, t } = useLanguage();
   const [currency, setCurrency] = useState('EUR');
@@ -39,7 +42,7 @@ export default function SettingsPage() {
     customMonthEnabled !== (me.data?.customMonthEnabled ?? false) || monthStartDay !== (me.data?.monthStartDay ?? 1);
   return <>
     <PageHeader eyebrow="Preferences" title="Settings" description="Make Spendime work for the way you manage your money." />
-    <div className="grid items-start gap-4 sm:gap-5 xl:grid-cols-2">
+    <div className={experimental ? 'xp-settings' : 'grid items-start gap-4 sm:gap-5 xl:grid-cols-2'}>
       <Card>
         <h2 className="flex items-center gap-2 font-bold"><CalendarDays className="size-5 text-accent" />{t('Money & dates')}</h2>
         <form className="mt-5 grid gap-5" onSubmit={event => {
@@ -93,6 +96,29 @@ export default function SettingsPage() {
       <div className="grid gap-4 sm:gap-5">
         <Card><h2 className="flex items-center gap-2 font-bold"><UserRound className="size-5 text-accent" />{t('Your profile')}</h2>
           <dl className="mt-4 grid gap-4 text-sm"><div><dt className="text-muted">{t('Name')}</dt><dd className="break-words font-semibold">{me.data?.displayName}</dd></div><div><dt className="text-muted">{t('Email')}</dt><dd className="break-words font-semibold">{me.data?.email}</dd></div></dl>
+        </Card>
+        <Card className="xp-selector">
+          <h2 className="mb-3 flex items-center gap-2 font-bold"><PanelsTopLeft className="size-5 text-accent"/>{t('Interface')}</h2>
+          <fieldset>
+            <legend className="sr-only">{t('Interface')}</legend>
+            <div className="flex flex-wrap gap-1 rounded-2xl bg-brand/[.06] p-1">
+              {(['classic','experimental'] as const).map(mode => {
+                const selected = experimental === (mode === 'experimental');
+                return <label key={mode} className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl px-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-accent ${selected ? 'bg-brand text-white' : 'text-brand'}`}>
+                  <input className="sr-only" type="radio" name="interface" value={mode} checked={selected} onChange={event => {
+                    const radio = event.currentTarget;
+                    choose(mode);
+                    // The device section moves above the form on compact screens.
+                    window.requestAnimationFrame?.(() => radio.closest('fieldset')?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' }));
+                  }} />
+                  {mode === 'classic' ? t('Classic') : t('Experimental')}
+                </label>;
+              })}
+            </div>
+          </fieldset>
+          <p role="status" className="mt-2 text-xs leading-relaxed text-muted">{temporary
+            ? t('Storage is unavailable. This choice lasts until you reload.')
+            : t('Applies immediately on this device. Both views use the same financial records.')}</p>
         </Card>
         <Card><h2 className="mb-4 flex items-center gap-2 font-bold"><Globe2 className="size-5 text-accent" />{t('Language')}</h2>
           <Field label="Interface language" hint="Language preference is saved on this device."><Select value={language} onChange={event => setLanguage(event.target.value as Language)}><option value="en">{t("English")}</option><option value="bg">{t("Bulgarian")}</option></Select></Field>
