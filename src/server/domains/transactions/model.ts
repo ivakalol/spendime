@@ -6,7 +6,7 @@ export interface TransactionWrite {
   destinationAccountId: string | null;
   isLending?: boolean;
   loanBorrower?: string | null;
-  loanDueOn?: string | null;
+  incomeMonths?: number | null; loanDueOn?: string | null;
   reimbursementAllocations?: Array<{expenseId:string;amount:string}>;
   originalTransactionId?: string | null;
   categoryId: string | null;

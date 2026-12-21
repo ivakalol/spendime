@@ -1,5 +1,10 @@
 // English message keys and their Bulgarian interface labels. User-entered content is never translated.
 export const bulgarianMessages: Readonly<Record<string, string>> = {
+  "Spread income": "Разпредели дохода",
+  "Months": "Месеци",
+  "Starts on the receipt date. Your balance and cash flow include the full amount immediately.": "Започва от датата на получаване. Балансът и паричният поток отчитат цялата сума веднага.",
+  "Income allocated to this period": "Разпределен доход за периода",
+  "Includes regular income and monthly shares. Income and net cash flow above use actual payment dates.": "Включва обичайните приходи и месечните дялове. Приходите и нетният паричен поток по-горе следват реалните дати на плащане.",
   "Interface": "Интерфейс",
   "Old": "Стар",
   "Clear search": "Изчисти търсенето",

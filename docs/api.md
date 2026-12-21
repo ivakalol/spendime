@@ -425,3 +425,13 @@ higher balance, nothing when equal. The correction is dated now and included
 in reports; opening balance and historical transactions are preserved. Account
 settings and the entry save atomically. Archived accounts must be restored first.
 No database migration is needed.
+
+### Spread income
+
+Apply 017_spread_income.sql after 016 and before updating the server.
+POST and PATCH transactions accept optional integer `incomeMonths` (2–120)
+for income. PATCH with null to remove the allocation. A single receipt stays
+in the ledger. The dashboard's `allocatedIncome` lists totals by currency for
+periods containing a share, including ordinary income. Shares fall on the
+local receipt day each month, clamped to month end. Cash flow and charts
+keep the original receipt date. No scheduled transfers are created.

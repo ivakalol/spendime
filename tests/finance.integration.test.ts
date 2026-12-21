@@ -520,4 +520,34 @@ describe('financial CRUD and analytics with PostgreSQL RLS', () => {
     expect(income.amount).toBe('6.6800');
     expect(income.categoryId).toBe(entries[0].categoryId);
   });
+
+  it('allocates one receipt across months without moving cash', async () => {
+    const receipt = { kind: 'income', destinationAccountId: bankId, amount: '1000.00',
+      currency: 'EUR', occurredAt: '2031-12-20T12:00:00Z' };
+    const daily = async (date: string) => (await agentA.get('/api/dashboard?timeframe=daily&anchor='+date).expect(200)).body.data;
+    const { id } = (await agentA.post('/api/transactions').send(receipt).expect(201)).body.data;
+    await agentA.patch('/api/transactions/'+id).send({incomeMonths: 4}).expect(200);
+    const first = await daily('2031-12-20');
+    expect(Number(first.cashFlow[0].ordinaryNetCashFlow)).toBe(1000);
+    expect(Number(first.allocatedIncome[0].amount)).toBe(250);
+    for (const month of ['01','02','03']) {
+      const next = await daily('2032-'+month+'-20');
+      expect(Number(next.allocatedIncome[0].amount)).toBe(250);
+      expect(next.cashFlow).toEqual([]);
+    }
+    expect((await daily('2032-04-20')).allocatedIncome).toEqual([]);
+    await agentA.patch('/api/transactions/'+id).send({incomeMonths: null}).expect(200);
+    expect((await daily('2031-12-20')).allocatedIncome).toEqual([]);
+  });
+
+  it('clamps short months, preserves cents and includes ordinary income once', async () => {
+    const receipt = { kind: 'income', destinationAccountId: bankId, amount: '100.00',
+      currency: 'EUR', occurredAt: '2033-01-31T12:00:00Z' };
+    await agentA.post('/api/transactions').send({...receipt, incomeMonths: 3}).expect(201);
+    await agentA.post('/api/transactions').send({...receipt, amount: '10'}).expect(201);
+    for (const [anchor, expected] of [['2033-01-31',43.33],['2033-02-28',33.34],['2033-03-31',33.33]]) {
+      const result = await agentA.get('/api/dashboard?timeframe=daily&anchor='+anchor).expect(200);
+      expect(Number(result.body.data.allocatedIncome[0].amount)).toBe(expected);
+    }
+  });
 });

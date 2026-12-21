@@ -4,6 +4,7 @@ import { matchedRefundSql } from './spendingLink.js';
 
 export const TRANSACTION_SELECT = `SELECT
   t.id, t.kind, t.method,
+  (SELECT income_months FROM transactions WHERE id=t.id) AS "incomeMonths",
   t.source_account_id AS "sourceAccountId",
   t.destination_account_id AS "destinationAccountId",
   t.effective_category_id AS "categoryId", t.asset_id AS "assetId",
@@ -112,15 +113,15 @@ export async function insertTransaction(
     `INSERT INTO transactions (
        user_id, kind, method, source_account_id, destination_account_id,
        category_id, asset_id, liability_id, recurring_rule_id, amount, currency,
-       occurred_at, description, merchant, amortization_start, amortization_end, original_transaction_id, reimbursement_allocations, is_lending, loan_borrower, loan_due_on
+       occurred_at, description, merchant, amortization_start, amortization_end, original_transaction_id, reimbursement_allocations, is_lending, loan_borrower, loan_due_on, income_months
      ) VALUES (
-       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
      ) RETURNING id`,
     [
       userId, input.kind, input.method, input.sourceAccountId, input.destinationAccountId,
       input.categoryId, input.assetId, input.liabilityId, input.recurringRuleId,
       input.amount, input.currency, input.occurredAt, input.description, input.merchant,
-      input.amortizationStart, input.amortizationEnd, input.originalTransactionId ?? null, JSON.stringify(input.reimbursementAllocations ?? []), input.isLending ?? false, input.loanBorrower ?? null, input.loanDueOn ?? null,
+      input.amortizationStart, input.amortizationEnd, input.originalTransactionId ?? null, JSON.stringify(input.reimbursementAllocations ?? []), input.isLending ?? false, input.loanBorrower ?? null, input.loanDueOn ?? null, input.incomeMonths ?? null,
     ],
   );
   return getTransaction(client, result.rows[0]!.id);
@@ -134,13 +135,13 @@ export async function updateTransaction(
        method = $2, source_account_id = $3, destination_account_id = $4,
        category_id = $5, asset_id = $6, liability_id = $7, recurring_rule_id = $8,
        amount = $9, currency = $10, occurred_at = $11, description = $12,
-       merchant = $13, amortization_start = $14, amortization_end = $15, kind = $16, original_transaction_id = $17, reimbursement_allocations = $18, is_lending = $19, loan_borrower = $20, loan_due_on = $21
+       merchant = $13, amortization_start = $14, amortization_end = $15, kind = $16, original_transaction_id = $17, reimbursement_allocations = $18, is_lending = $19, loan_borrower = $20, loan_due_on = $21, income_months = $22
      WHERE id = $1 AND voided_at IS NULL RETURNING id`,
     [
       id, input.method, input.sourceAccountId, input.destinationAccountId,
       input.categoryId, input.assetId, input.liabilityId, input.recurringRuleId,
       input.amount, input.currency, input.occurredAt, input.description, input.merchant,
-      input.amortizationStart, input.amortizationEnd, input.kind, input.originalTransactionId ?? null, JSON.stringify(input.reimbursementAllocations ?? []), input.isLending ?? false, input.loanBorrower ?? null, input.loanDueOn ?? null,
+      input.amortizationStart, input.amortizationEnd, input.kind, input.originalTransactionId ?? null, JSON.stringify(input.reimbursementAllocations ?? []), input.isLending ?? false, input.loanBorrower ?? null, input.loanDueOn ?? null, input.incomeMonths ?? null,
     ],
   );
   return result.rows[0] ? getTransaction(client, id) : undefined;

@@ -28,7 +28,7 @@ export interface Transaction {
   createdAt: string; updatedAt: string;
   isLending?: boolean;
   loanBorrower?: string | null;
-  loanDueOn?: string | null;
+  incomeMonths?: number | null; loanDueOn?: string | null;
   outstandingAmount?: string | null;
   reimbursementAllocations?: Array<{expenseId:string;amount:string}>;
   originalTransactionId?: string | null;
@@ -113,6 +113,7 @@ export interface DashboardData {
   moneyLent?: Array<{currency:string;outstandingAmount:string;peoplePayments:number}>;
   timeframe: string;
   comparisonBounds: {startLocal: string; endLocalExclusive: string};
+  allocatedIncome?: Array<{currency:string; amount:string}>;
   previousCashFlow: Array<{currency:string; actualSpending:string; actualIncome:string}>;
   balanceTotals: Array<{currency:string; balance:string}>;
   recentTransactions: Array<{id:string;kind:TransactionKind | 'lending';amount:string;currency:string;occurredAt:string;title:string}>;
@@ -135,7 +136,7 @@ export interface ApiErrorBody { error?: { code?: string; message?: string; field
 
 export interface AccountInput { currentBalance?: string; expectedCurrentBalance?: string; name: string; kind: Account['kind']; currency: string; openingBalance: string; institution: string | null; color: string | null; icon: string | null }
 export interface CategoryInput { name: string; kind: Category['kind']; color: string | null; icon: string | null }
-export interface TransactionInput { isLending?: boolean; loanBorrower?: string | null; loanDueOn?: string | null; reimbursementAllocations?: Array<{expenseId:string;amount:string}>; originalTransactionId?: string | null; kind: TransactionKind; method: TransactionMethod; sourceAccountId: string | null; destinationAccountId: string | null; categoryId: string | null; assetId: string | null; liabilityId: string | null; recurringRuleId: string | null; amount: string; currency: string; occurredAt: string; description: string | null; merchant: string | null; amortizationStart: string | null; amortizationEnd: string | null }
+export interface TransactionInput { isLending?: boolean; loanBorrower?: string | null; incomeMonths?: number | null; loanDueOn?: string | null; reimbursementAllocations?: Array<{expenseId:string;amount:string}>; originalTransactionId?: string | null; kind: TransactionKind; method: TransactionMethod; sourceAccountId: string | null; destinationAccountId: string | null; categoryId: string | null; assetId: string | null; liabilityId: string | null; recurringRuleId: string | null; amount: string; currency: string; occurredAt: string; description: string | null; merchant: string | null; amortizationStart: string | null; amortizationEnd: string | null }
 export type PaymentScheduleInput = Pick<RecurringInput, 'name' | 'intervalCount' | 'intervalUnit' | 'startsOn' | 'nextDueOn' | 'endsOn'>;
 export type TransactionCreateInput = TransactionInput & { eventId?: string };
 export type TransactionUpdateInput = TransactionInput & { paymentSchedule?: PaymentScheduleInput };

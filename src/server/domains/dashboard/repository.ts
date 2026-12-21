@@ -71,6 +71,28 @@ export async function getDashboard(
   const bounds=boundsResult.rows[0];
   if(!bounds)throw new ApiError(400,'invalid_timezone','The user timezone is not a valid IANA timezone.');
 
+  // Each installment uses the original local day, clamped to the target month.
+  // Differences of cumulative shares preserve the exact total, including sub-cents.
+  const allocatedIncome = (await client.query(`
+    WITH receipts AS (
+      SELECT currency, amount, income_months AS months,
+        (occurred_at AT TIME ZONE $3)::date AS received
+      FROM transactions
+      WHERE user_id=$4 AND kind='income' AND voided_at IS NULL
+        AND occurred_at < $2 AND (income_months IS NOT NULL OR occurred_at >= $1)
+    ), installments AS (
+      SELECT currency, amount, months, i,
+        received + make_interval(months => i) AS due
+      FROM receipts CROSS JOIN LATERAL generate_series(0,coalesce(months,1)-1) AS i
+    )
+    SELECT currency, sum(CASE WHEN months IS NULL THEN amount ELSE
+      CASE WHEN i=months-1 THEN amount ELSE round(amount*(i+1)/months,2) END
+      - round(amount*i/months,2) END) AS amount
+    FROM installments
+    WHERE due >= $5::date AND due < $6::date
+    GROUP BY currency HAVING bool_or(months IS NOT NULL)
+    ORDER BY currency
+  `, [bounds.startUtc,bounds.endUtcExclusive,bounds.timezone,userId,bounds.startLocal,bounds.endLocalExclusive])).rows;
   const range=[bounds.startUtc,bounds.endUtcExclusive];
   const cashFlow=(await client.query(`
     SELECT currency,
@@ -186,7 +208,7 @@ export async function getDashboard(
     FROM transaction_spending t LEFT JOIN categories c ON c.id=t.effective_category_id
     WHERE t.voided_at IS NULL AND t.occurred_at >= $1 AND t.occurred_at < $2
     ORDER BY t.occurred_at DESC,t.id DESC LIMIT 6`,range)).rows;
-  return {moneyLent,timeframe,bounds,comparisonBounds,previousCashFlow,balanceTotals,recentTransactions,cashFlow,utilityImpact,assetSummary,liabilitySummary,
+  return {allocatedIncome,moneyLent,timeframe,bounds,comparisonBounds,previousCashFlow,balanceTotals,recentTransactions,cashFlow,utilityImpact,assetSummary,liabilitySummary,
     spendingByCategory,accountBalances,trends:{actualCashFlow:actualTrend,
       utilityImpact:utilityTrend,assetUnrealizedGainChange:assetGrowthTrend}};
 }

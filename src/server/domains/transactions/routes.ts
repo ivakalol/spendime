@@ -39,6 +39,7 @@ const transactionSchema = z.object({
   originalTransactionId: nullableId,
   isLending: z.boolean().optional().default(false),
   loanBorrower: z.string().trim().min(1).max(120).nullable().optional().default(null),
+  incomeMonths: z.number().int().min(2).max(120).nullable().optional(),
   loanDueOn: dateSchema.nullable().optional().default(null),
   reimbursementAllocations: z.array(z.object({expenseId:uuidSchema,amount:positiveMoneySchema}).strict()).max(100).optional().default([]),
   assetId: nullableId,
@@ -55,6 +56,7 @@ const transactionSchema = z.object({
   const fail = (message: string, path: string) => context.addIssue({
     code: 'custom', message, path: [path],
   });
+  if (value.incomeMonths != null && value.kind !== 'income') fail('Only income can be spread across months.', 'incomeMonths');
   if (value.isLending && (value.kind !== 'expense' || value.method !== 'standard' || !value.loanBorrower || value.categoryId || value.assetId || value.liabilityId || value.recurringRuleId)) fail('Enter who owes you and use a standard payment without a category.', 'loanBorrower');
   if (!value.isLending && (value.loanBorrower || value.loanDueOn)) fail('Loan details require Money lent.', 'isLending');
   if (value.kind === 'reimbursement' && value.method !== 'standard') {
@@ -183,7 +185,7 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
           ...pickFields(current,[
             'kind','method','sourceAccountId','destinationAccountId','categoryId','assetId',
             'liabilityId','recurringRuleId','amount','currency','occurredAt','description',
-            'merchant','amortizationStart','amortizationEnd','originalTransactionId','reimbursementAllocations','isLending','loanBorrower','loanDueOn',
+            'merchant','amortizationStart','amortizationEnd','originalTransactionId','reimbursementAllocations','isLending','loanBorrower','loanDueOn','incomeMonths',
           ]), ...changes,
         };
         if (paymentSchedule !== undefined) {
