@@ -1,0 +1,10 @@
+[Unit]
+Description=Create and verify local Raspberry Pi service backups
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pi-maintenance-backup backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=20min

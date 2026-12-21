@@ -1,3 +1,4 @@
+import { useInterface } from '../experimental/Interface';
 import { useLanguage, translate, getLanguage } from '../i18n';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Landmark, RefreshCw, Unplug } from 'lucide-react';
@@ -21,6 +22,7 @@ const post = async <T,>(path:string, body?:unknown) => (await apiRequest<ApiEnve
 const date = (value:string|null, timezone:string) => value ? formatInTimezone(value, timezone) : translate(getLanguage(), 'Not yet');
 
 export default function BankingPage() {
+  const { experimental } = useInterface();
   const { t } = useLanguage();
 
   const qc=useQueryClient();
@@ -45,15 +47,21 @@ export default function BankingPage() {
   const link=useMutation({mutationFn:({id,accountId}:{id:string;accountId:string|null})=>post(`/api/banking/links/${id}/link`,{accountId}),onSuccess:refresh});
   const reconcile=useMutation({mutationFn:(id:string)=>post(`/api/banking/links/${id}/reconcile`),onSuccess:refresh});
   const bankList=institutions.data?.filter((item)=>item.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())) ?? [];
+  const [addingBank, setAddingBank] = useState(false);
+  const connected = Boolean(connections.data?.length);
   return <>
     <PageHeader eyebrow="Open banking" title="Banking" description="Connect a bank through its secure authorization page." />
     <Card className="mb-3 border-amber-200 sm:mb-5 bg-amber-50/70"><div className="flex flex-wrap items-center gap-2"><Badge tone="warning">{production?t("Restricted production"):t("Sandbox / evaluation")}</Badge><p className="text-sm text-muted">{production?t("Only accounts linked in Enable Banking Restricted Mode can be accessed. Review the first booked import before enabling future automatic posting."):t("Availability and bank behavior depend on Enable Banking. Public production access requires separate approval.")}</p></div></Card>
     {notice && <Card className="mb-3 sm:mb-5"><p className="text-sm">{notice==='connected'?t("Bank authorization completed. Link each account below to import it."):t("Bank authorization was not completed. You can try again.")}</p><Button variant="ghost" onClick={()=>{setNotice(null);history.replaceState({},'',location.pathname);}}>{t("Dismiss")}</Button></Card>}
-    <Card className="mb-3 sm:mb-5"><div className="mb-4 flex items-center gap-2"><Landmark className="size-5 text-brand"/><h2 className="font-bold">{t("Connect a bank")}</h2></div>
+    {experimental && connected && <div className="xp-related">
+      <Button variant="secondary" aria-expanded={addingBank} onClick={() => setAddingBank(!addingBank)}>{addingBank ? t('Cancel') : t('Connect a bank')}</Button>
+      <RouterLink to="/app/banking/reconciliation">{t('Bank reconciliation')} →</RouterLink>
+    </div>}
+    {(!experimental || !connected || addingBank) && <Card className="mb-3 sm:mb-5"><div className="mb-4 flex items-center gap-2"><Landmark className="size-5 text-brand"/><h2 className="font-bold">{t("Connect a bank")}</h2></div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[140px_1fr] sm:gap-3"><Field label="Country"><Select value={country} onChange={(e)=>setCountry(e.target.value)}><option value="BG">{t("Bulgaria")}</option><option value="DE">{t("Germany")}</option><option value="FR">{t("France")}</option><option value="NL">{t("Netherlands")}</option></Select></Field><Field label="Search banks"><Input value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="Search by bank name" /></Field></div>
       {institutions.isPending?<LoadingState label="Loading available banks…"/>:institutions.isError?<ErrorState error={institutions.error} retry={()=>institutions.refetch()}/>:<div role="region" aria-label={t("Available banks")} tabIndex={0} className="mt-3 grid max-h-64 sm:mt-4 gap-2 overflow-auto overscroll-contain">{bankList.length?bankList.map((bank)=><div key={`${bank.country}:${bank.name}`} className="flex items-center justify-between gap-2 rounded-2xl border border-brand/10 px-3 py-2"><span className="min-w-0 flex-1 break-words text-sm font-medium">{bank.name} {bank.beta&&<Badge tone="warning">{t("Beta")}</Badge>}</span><Button variant="secondary" disabled={connect.isPending} onClick={()=>connect.mutate(bank)}>{t("Connect")}</Button></div>):<p className="py-4 text-sm text-muted">{t("No matching banks were returned for this country.")}</p>}</div>}
       <FormError error={connect.error}/><p className="mt-3 text-xs text-muted">{t("Spendime never asks for your banking password. Authorization happens with your bank through Enable Banking.")}</p>
-    </Card>
+    </Card>}
     <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">{t("Connected banks")}</h2><Button variant="ghost" onClick={()=>refresh()}><RefreshCw className="size-4"/>{t("Refresh")}</Button></div>
     {connections.isPending?<LoadingState/>:connections.isError?<ErrorState error={connections.error} retry={()=>connections.refetch()}/>:!connections.data?.length?<EmptyState icon={<Landmark/>} title="No banks connected" description="Select a bank above to start a secure authorization."/>:<div className="grid gap-4">{connections.data.map((connection)=><Card key={connection.id}><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="break-words font-bold">{connection.institutionName}</h3><p className="text-xs text-muted">{t("Last sync: ")}{date(connection.lastSyncedAt,timezone)}{t(" · Consent ends: ")}{date(connection.consentExpiresAt,timezone)}</p></div><Badge tone={connection.syncing?'info':connection.status==='active'?'positive':'warning'}>{connection.syncing?t("Syncing…"):t(connection.status.replaceAll('_',' '))}</Badge></div>
       {connection.errorCode&&<p className="mt-2 text-sm text-amber-800">{connection.errorCode==='consent_expired'?t("Authorization expired. Renew to resume syncing."):connection.errorCode==='rate_limited'?t("Bank requests are temporarily limited. Sync will retry later."):connection.errorCode==='bank_account_already_connected'?t("This account is already connected. Use the existing connected bank below."):connection.errorCode==='authorization_exchange_failed'?t("Bank authorization could not be completed. Reconnect to start a fresh attempt."):connection.errorCode==='bank_currency_changed'?t("The bank changed the account currency. Review the existing account before importing more history."):connection.errorCode==='authorization_failed'?t("Authorization failed. Renew and try again."):connection.errorCode==='remote_revocation_unconfirmed'?t("Local access was removed, but the bank did not confirm remote revocation. Revoke Spendime in your bank settings if needed."):t("The last sync failed. Try again later.")}</p>}

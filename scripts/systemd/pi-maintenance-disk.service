@@ -1,0 +1,8 @@
+[Unit]
+Description=Report Raspberry Pi disk space and Docker usage
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/pi-maintenance-backup report
+TimeoutStartSec=2min

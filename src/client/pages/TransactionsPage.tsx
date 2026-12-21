@@ -1,3 +1,5 @@
+import { useInterface } from '../experimental/Interface';
+import { useLocation } from 'react-router-dom';
 import { LendingFields } from '../features/LendingFields';
 import { ReceivedPaymentPicker } from '../features/ReceivedPaymentPicker';
 import { RepaymentDetails } from '../features/RepaymentDetails';
@@ -19,6 +21,25 @@ import { useLanguage } from '../i18n';
 import { canAssignCategory, canAssignSpendingGroup, MAX_BULK_TRANSACTIONS, transactionCategoryKind } from '../../shared/transactionAssignment';
 
 export default function TransactionsPage() {
+  const { experimental } = useInterface();
+  return experimental ? <ActivityRoute /> : <Ledger search={window.location.search}/>;
+}
+
+function ActivityRoute() {
+  const { search } = useLocation();
+  return <Ledger key={search} search={search}/>;
+}
+
+function filterDate(date: string | null) {
+  if (!date || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date)) return '';
+  const value = new Date(date + 'T12:00:00Z');
+  return Number.isFinite(value.getTime()) && value.toISOString().startsWith(date) ? date : '';
+}
+
+function Ledger({ search }: { search: string }) {
+  const { experimental } = useInterface();
+  const initial = new URLSearchParams(experimental ? search : '');
+
   const {t}=useLanguage();
   const [adding, setAdding] = useState(false);
   const [markReceived, setMarkReceived] = useState(false);
@@ -31,8 +52,10 @@ export default function TransactionsPage() {
   const [selection, setSelection] = useState<Map<string, Transaction> | null>(null);
   const [bulkAction, setBulkAction] = useState<'event' | 'category' | null>(null);
   const [updatedCount, setUpdatedCount] = useState(0);
-  const [kind, setKind] = useState(() => new URLSearchParams(window.location.search).get('type') === 'lending' ? 'lending' : ''); const [account, setAccount] = useState(''); const [category, setCategory] = useState('');
-  const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [sort, setSort] = useState('occurredAt');
+  const [kind, setKind] = useState(() => new URLSearchParams(search).get('type') === 'lending' ? 'lending' : ''); const [account, setAccount] = useState(initial.get('account') ?? '');
+  const [category, setCategory] = useState(initial.get('category') ?? '');
+  const [from, setFrom] = useState(filterDate(initial.get('from')));
+  const [to, setTo] = useState(filterDate(initial.get('to'))); const [sort, setSort] = useState('occurredAt');
   const me = useMe(); const accounts = useAccounts(); const categories = useCategories(); const voidTx = useVoidTransaction();
   const timezone = me.data?.timezone ?? 'UTC';
   const params = useMemo(() => new URLSearchParams({
@@ -66,19 +89,48 @@ export default function TransactionsPage() {
   const filter = (setter: (value: string) => void) => (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setter(event.target.value); setPage(0); clearSelection();
   };
-  return <>
-    <PageHeader eyebrow="Ledger" title="Transactions" description="Your money in and out. Transfers between your own accounts do not count as spending." action={<Button onClick={()=>setAdding(true)}>{t("Add transaction")}</Button>} />
-    <Card className="mb-4 bg-surface/80 sm:mb-5"><div className="flex items-center justify-between gap-2"><button type="button" aria-expanded={filtersOpen} aria-controls={filtersId} onClick={()=>setFiltersOpen(value=>!value)} className="flex min-h-11 flex-1 items-center gap-2 rounded-xl text-sm font-semibold sm:hidden"><SlidersHorizontal className="size-4" />{t("Filters")}{filterCount>0&&<Badge>{filterCount}</Badge>}<ChevronDown className={`ml-auto size-4 transition-transform ${filtersOpen?"rotate-180":""}`} /></button>{(filterCount>0||sort!=="occurredAt")&&<Button variant="ghost" onClick={resetFilters}>{t("Clear filters")}</Button>}</div><div id={filtersId} className={`transaction-filter-grid grid-cols-2 gap-3 xl:grid-cols-3 ${filtersOpen?"mt-3 grid sm:mt-0":"hidden sm:grid"}`}>
+  const selectButton = <Button variant="secondary" onClick={() => { setSelection(new Map()); setUpdatedCount(0); }}>Select transactions</Button>;
+  const currentCategory = categories.data?.find(row => row.id === category);
+  const fields = <>
       <Field label="Type"><Select aria-label="Filter by type" value={kind} onChange={filter(setKind)}><option value="">{t("All transaction types")}</option><option value="expense">{t("Expenses")}</option><option value="lending">{t("Money lent")}</option><option value="refund">{t("Refunds")}</option><option value="reimbursement">{t("Money paid back")}</option><option value="income">{t("Income")}</option><option value="transfer">{t("Transfers")}</option><option value="asset_purchase">{t("Asset purchases")}</option><option value="liability_payment">{t("Liability payments")}</option></Select></Field>
       <Field label="Account"><Select aria-label="Filter by account" value={account} onChange={filter(setAccount)}><option value="">{t("All accounts")}</option>{accounts.data?.map((item) => <option translate="no" key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
       <Field label="Category"><Select aria-label="Filter by category" value={category} onChange={filter(setCategory)}><option value="">{t("All categories")}</option>{categories.data?.map((item) => <option translate="no" key={item.id} value={item.id}>{categoryLabel(item,t)}</option>)}</Select></Field>
       <Field label="From date"><Input className="min-w-0 max-w-full" type="date" max={to || undefined} value={from} onChange={filter(setFrom)} /></Field>
       <Field label="Through date"><Input className="min-w-0 max-w-full" type="date" min={from || undefined} value={to} onChange={filter(setTo)} /></Field>
       <Field label="Sort by"><Select aria-label="Sort transactions" value={sort} onChange={filter(setSort)}><option value="occurredAt">{t("Newest occurrence")}</option><option value="createdAt">{t("Recently added")}</option><option value="amount">{t("Largest amount")}</option></Select></Field>
+  </>;
+  return <>
+    {experimental ? <>
+      <PageHeader title="Transactions" action={!selection && pageItems.length > 0 && selectButton}/>
+      <div className="xp-filter">
+        <div role="group" aria-label={t('Filter by type')}>
+          {Object.entries({ '': t('All'), expense: t('Expenses'), income: t('Income'), transfer: t('Transfers') }).map(([value,label]) =>
+            <button type="button" key={value} aria-pressed={kind===value} onClick={() => {setKind(value);setPage(0);clearSelection();}}>{label}</button>)}
+        </div>
+        <button aria-controls={filtersId} aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+          <SlidersHorizontal />{t('Filters')}{filterCount > 0 && ' (' + filterCount + ')'}
+        </button>
+      </div>
+      {(filterCount > 0 || sort !== 'occurredAt') && <div className="xp-applied">
+        <span>{[
+          account && accounts.data?.find(row => row.id === account)?.name,
+          currentCategory && categoryLabel(currentCategory,t),
+          from && t('From date') + ' ' + from, to && t('Through date') + ' ' + to,
+          kind && t(kind === 'lending' ? 'Money lent' : kind.replaceAll('_',' ')),
+          sort === 'amount' ? t('Largest amount') : sort === 'createdAt' ? t('Recently added') : '',
+        ].filter(Boolean).join(' · ')}</span>
+        <button onClick={resetFilters}>{t('Clear filters')}</button>
+      </div>}
+      <div id={filtersId} hidden={!filtersOpen} className="xp-fields">{fields}</div>
+    </> : <>
+    <PageHeader eyebrow="Ledger" title="Transactions" description="Your money in and out. Transfers between your own accounts do not count as spending." action={<Button onClick={()=>setAdding(true)}>{t("Add transaction")}</Button>} />
+    <Card className="mb-4 bg-surface/80 sm:mb-5"><div className="flex items-center justify-between gap-2"><button type="button" aria-expanded={filtersOpen} aria-controls={filtersId} onClick={()=>setFiltersOpen(value=>!value)} className="flex min-h-11 flex-1 items-center gap-2 rounded-xl text-sm font-semibold sm:hidden"><SlidersHorizontal className="size-4" />{t("Filters")}{filterCount>0&&<Badge>{filterCount}</Badge>}<ChevronDown className={`ml-auto size-4 transition-transform ${filtersOpen?"rotate-180":""}`} /></button>{(filterCount>0||sort!=="occurredAt")&&<Button variant="ghost" onClick={resetFilters}>{t("Clear filters")}</Button>}</div><div id={filtersId} className={`transaction-filter-grid grid-cols-2 gap-3 xl:grid-cols-3 ${filtersOpen?"mt-3 grid sm:mt-0":"hidden sm:grid"}`}>
+      {fields}
     </div></Card>
+    </>}
     {me.data?.bankingEnabled && <BankTransferPairing />}
     {updatedCount > 0 && <p role="status" className="mb-3 text-sm font-medium text-brand">{t('{count} updated', { count: updatedCount })}</p>}
-    {(selection || pageItems.length > 0) && <div className="mb-3" role="group" aria-label={t('Transaction selection')}>
+    {(selection || (!experimental && pageItems.length > 0)) && <div className="mb-3" role="group" aria-label={t('Transaction selection')}>
       {selection ? <Card className="grid gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span aria-live="polite" className="text-sm font-semibold">{t('{count} selected', { count: selected.length })}</span>
@@ -95,10 +147,11 @@ export default function TransactionsPage() {
         </div>
         {selected.length > 0 && !canAssignEvent && <p className="text-xs text-muted">{t('Events accept expenses and separately recorded refunds.')}</p>}
         {(limitReached || wouldExceedLimit) && <p className="text-xs text-muted">{t('Select up to {count} transactions at a time.', { count: MAX_BULK_TRANSACTIONS })}</p>}
-      </Card> : <Button variant="secondary" onClick={() => { setSelection(new Map()); setUpdatedCount(0); }}>Select transactions</Button>}
+      </Card> : selectButton}
     </div>}
+    {experimental && query.isPlaceholderData && <p role="status" className="mb-2 text-sm text-muted">{t('Loading your finances…')}</p>}
     {query.isPending ? <LoadingState /> : query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} /> : query.data.data.length === 0 ? <EmptyState icon={<ReceiptText />} title="No transactions yet" description="Record an expense or income with Add transaction. Try clearing filters if you expected to see existing entries." /> : <>
-      <div className="grid gap-2 sm:gap-2.5">{query.data.data.map(transaction =>
+      <div className={experimental ? 'xp-ledger' : 'grid gap-2 sm:gap-2.5'} aria-busy={experimental && query.isPlaceholderData || undefined}>{query.data.data.map(transaction =>
         <div key={transaction.id} className={selection ? 'grid grid-cols-[2.75rem_minmax(0,1fr)] items-center' : undefined}>
           {selection && <label className="grid size-11 cursor-pointer place-items-center">
             <input type="checkbox" className="size-4 accent-brand"
@@ -107,7 +160,7 @@ export default function TransactionsPage() {
               disabled={query.isPlaceholderData || !canAssignCategory(transaction) || (limitReached && !selection.has(transaction.id))}
               onChange={event => updateSelection([transaction], event.target.checked)} />
           </label>}
-          <TransactionRow item={transaction} timezone={timezone} selectionMode={selection !== null}
+          <TransactionRow item={transaction} initiallyOpen={initial.get('entry') === transaction.id} timezone={timezone} selectionMode={selection !== null}
             accounts={accounts.data ?? []} categories={categories.data ?? []}
             onReimburse={() => {
               if (transaction.kind === 'income') { setMarkReceived(true); setEditing(transaction); }
@@ -131,11 +184,11 @@ export default function TransactionsPage() {
   </>;
 }
 
-export function TransactionRow({ item, timezone, accounts, categories, onEdit, onVoid, onReimburse, onProject, onEvent, selectionMode = false }: {
+export function TransactionRow({ item, timezone, accounts, categories, onEdit, onVoid, onReimburse, onProject, onEvent, initiallyOpen = false, selectionMode = false }: {
   item: Transaction; timezone: string; accounts: Array<{ id: string; name: string }>;
   categories: Array<{ id: string; name: string; isSystem?: boolean }>;
   onReimburse?: () => void; onProject?: () => void; onEvent?: () => void; onEdit?: () => void; onVoid: () => void;
-  selectionMode?: boolean;
+  selectionMode?: boolean; initiallyOpen?: boolean;
 }) {
   const {t}=useLanguage();
   const transfer = item.kind === 'transfer'; const income = !transfer && !item.sourceAccountId && Boolean(item.destinationAccountId); const icon = transfer ? <ArrowRightLeft /> : income ? <ArrowDownLeft /> : <ArrowUpRight />;
@@ -144,18 +197,28 @@ export function TransactionRow({ item, timezone, accounts, categories, onEdit, o
   const categoryName = category ? categoryLabel(category,t) : undefined;
   const canAssign = canAssignSpendingGroup(item);
   const title = item.isLending ? t('Money lent to {name}', {name:item.loanBorrower ?? ''}) : item.description || item.merchant || categoryName || t(item.kind.replaceAll('_', ' '));
-  return <Card className={`transaction-row card-lift grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 p-3 sm:flex sm:gap-3 sm:p-4 ${item.voidedAt ? 'opacity-50' : ''}`}><span className={`grid size-11 shrink-0 place-items-center rounded-2xl ring-1 ring-inset ring-black/[.035] ${transfer ? 'bg-blue-50 text-blue-800' : income ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{icon}</span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-1.5"><p className="break-words font-semibold capitalize">{title}</p>{categoryName && title !== categoryName && <Badge><span>{categoryName}</span></Badge>}{!categoryName&&!transfer&&!item.isLending&&!item.reimbursementAllocations?.length&&<Badge>{t("Uncategorized")}</Badge>}{item.bankSynced&&<Badge tone="info">{t("Bank synced")}</Badge>}{item.projectName && <Badge><span translate="no">{item.projectName}</span></Badge>}
-      {item.eventId && item.eventName && <Link to={`/app/events?event=${item.eventId}`} translate="no"
-        className="max-w-full break-words rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:underline focus-visible:ring-2 focus-visible:ring-accent">
-        {item.eventName}
-      </Link>}{item.method === 'amortized' && <Badge tone="warning">{t("Spread cost")}</Badge>}{item.method === 'recurring' && <Badge tone="info">{t("Regular payment")}</Badge>}{transfer && <Badge tone="info">{t("Transfer")}</Badge>}{Boolean(item.reimbursementAllocations?.length)&&<Badge>{t('Covers {count} expenses',{count:item.reimbursementAllocations?.length ?? 0})}</Badge>}{item.isLending && <Badge tone="info">{t(Number(item.outstandingAmount ?? item.amount) === 0 ? 'Fully repaid' : Number(item.reimbursedAmount ?? '0') > 0 ? 'Partly repaid' : 'Awaiting repayment')}</Badge>}{item.kind==='reimbursement'&&<Badge tone="positive">{t("Paid back")}</Badge>}{item.kind==='refund'&&<Badge tone="positive">{t("Refund")}</Badge>}{item.voidedAt && <Badge>{t("Reversed")}</Badge>}</div><p className="mt-0.5 break-words text-xs text-muted">{transfer ? `${accountName(item.sourceAccountId)} → ${accountName(item.destinationAccountId)}` : accountName(item.sourceAccountId || item.destinationAccountId)} · {item.bankOccurredOn??formatInTimezone(item.occurredAt, timezone)}</p>{item.dailyImpact && <p className="mt-0.5 text-xs font-medium text-violet-800">{t('Utility:')} {formatMoney(item.dailyImpact, item.currency)}/{t('day')}</p>}</div><div className="transaction-amount col-span-2 min-w-0 text-right sm:shrink-0"><p className="money-value font-bold">{item.isLending ? '' : income ? '+' : transfer ? '↔' : '−'}{formatMoney(item.isLending ? item.outstandingAmount ?? item.amount : item.kind === 'expense' ? item.netExpenseAmount ?? item.amount : item.amount, item.currency)}</p>{item.isLending && <p className="mt-1 text-xs font-semibold text-blue-800">{t('Still owed to you')}{item.loanDueOn ? ` · ${t('Expected back by')} ${item.loanDueOn}` : ''}</p>}{item.kind === 'expense' && item.reimbursedAmount && !/^0(?:\.0+)?$/.test(item.reimbursedAmount) && <p className="mt-1 text-xs text-muted">{t('Paid {paid} · received back {returned}', { paid: formatMoney(item.amount, item.currency), returned: formatMoney(item.reimbursedAmount, item.currency) })}</p>}{item.originalTransactionId && <p className="mt-1 text-xs text-muted">{t('For: {expense}', { expense: item.originalTransactionTitle ?? t('Expense') })}</p>}{!selectionMode && !item.voidedAt && <div className="mt-1 flex flex-wrap justify-end gap-1">
+  const { experimental } = useInterface();
+  const [expanded, setExpanded] = useState(initiallyOpen);
+  const actionId = useId();
+  useEffect(() => {
+    if (initiallyOpen) document.getElementById(actionId)?.scrollIntoView?.({block:'center', behavior:'instant'});
+  }, [actionId, initiallyOpen]);
+  const actions = !selectionMode && !item.voidedAt && <div id={experimental ? actionId : undefined} className="mt-1 flex flex-wrap justify-end gap-1">
       {canAssign && onEvent && <Button type="button" variant="ghost" className="px-2 py-1 text-xs" onClick={onEvent}>
         {t(item.eventId ? 'Change event' : 'Assign to event')}
       </Button>}
       {canAssign && onProject &&
         <Button type="button" variant="ghost" className="px-2 py-1 text-xs" onClick={onProject}>
           {t(item.projectId ? 'Change project' : 'Assign to project')}
-        </Button>}{['expense','income'].includes(item.kind) && onReimburse && <button onClick={onReimburse} className="control-press inline-flex min-h-11 items-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-brand hover:bg-brand/[.06] focus-visible:ring-2 focus-visible:ring-accent"><Undo2 className="size-3" />{t(item.isLending ? 'Link repayment' : 'Someone paid me back')}</button>}<button disabled={!onEdit} aria-label={t('Edit transaction')} onClick={onEdit} className="control-press inline-flex min-h-11 items-center gap-1 rounded-lg px-1.5 text-xs text-muted outline-none hover:bg-brand/[.06] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent active:scale-95"><Pencil className="size-3" />{t('Edit')}</button><button aria-label={t('Delete and reverse transaction')} onClick={onVoid} className="control-press inline-flex min-h-11 items-center gap-1 rounded-lg px-1.5 text-xs text-muted outline-none hover:bg-rose-50 hover:text-rose-800 focus-visible:ring-2 focus-visible:ring-accent active:scale-95"><Trash2 className="size-3" />{t('Delete')}</button></div>}</div></Card>;
+        </Button>}{['expense','income'].includes(item.kind) && onReimburse && <button onClick={onReimburse} className="control-press inline-flex min-h-11 items-center gap-1 rounded-lg px-1.5 text-xs font-semibold text-brand hover:bg-brand/[.06] focus-visible:ring-2 focus-visible:ring-accent"><Undo2 className="size-3" />{t(item.isLending ? 'Link repayment' : 'Someone paid me back')}</button>}<button disabled={!onEdit} aria-label={t('Edit transaction')} onClick={onEdit} className="control-press inline-flex min-h-11 items-center gap-1 rounded-lg px-1.5 text-xs text-muted outline-none hover:bg-brand/[.06] hover:text-ink focus-visible:ring-2 focus-visible:ring-accent active:scale-95"><Pencil className="size-3" />{t('Edit')}</button><button aria-label={t('Delete and reverse transaction')} onClick={onVoid} className="control-press inline-flex min-h-11 items-center gap-1 rounded-lg px-1.5 text-xs text-muted outline-none hover:bg-rose-50 hover:text-rose-800 focus-visible:ring-2 focus-visible:ring-accent active:scale-95"><Trash2 className="size-3" />{t('Delete')}</button></div>;
+  return <Card className={`transaction-row card-lift grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2.5 p-3 sm:flex sm:gap-3 sm:p-4 ${item.voidedAt ? 'opacity-50' : ''}`}><span className={`grid size-11 shrink-0 place-items-center rounded-2xl ring-1 ring-inset ring-black/[.035] ${transfer ? 'bg-blue-50 text-blue-800' : income ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{icon}</span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-1.5"><p className="break-words font-semibold capitalize">{title}</p>{categoryName && title !== categoryName && <Badge><span>{categoryName}</span></Badge>}{!categoryName&&!transfer&&!item.isLending&&!item.reimbursementAllocations?.length&&<Badge>{t("Uncategorized")}</Badge>}{item.bankSynced&&<Badge tone="info">{t("Bank synced")}</Badge>}{item.projectName && <Badge><span translate="no">{item.projectName}</span></Badge>}
+      {item.eventId && item.eventName && <Link to={`/app/events?event=${item.eventId}`} translate="no"
+        className="max-w-full break-words rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:underline focus-visible:ring-2 focus-visible:ring-accent">
+        {item.eventName}
+      </Link>}{item.method === 'amortized' && <Badge tone="warning">{t("Spread cost")}</Badge>}{item.method === 'recurring' && <Badge tone="info">{t("Regular payment")}</Badge>}{transfer && <Badge tone="info">{t("Transfer")}</Badge>}{Boolean(item.reimbursementAllocations?.length)&&<Badge>{t('Covers {count} expenses',{count:item.reimbursementAllocations?.length ?? 0})}</Badge>}{item.isLending && <Badge tone="info">{t(Number(item.outstandingAmount ?? item.amount) === 0 ? 'Fully repaid' : Number(item.reimbursedAmount ?? '0') > 0 ? 'Partly repaid' : 'Awaiting repayment')}</Badge>}{item.kind==='reimbursement'&&<Badge tone="positive">{t("Paid back")}</Badge>}{item.kind==='refund'&&<Badge tone="positive">{t("Refund")}</Badge>}{item.voidedAt && <Badge>{t("Reversed")}</Badge>}</div><p className="mt-0.5 break-words text-xs text-muted">{transfer ? `${accountName(item.sourceAccountId)} → ${accountName(item.destinationAccountId)}` : accountName(item.sourceAccountId || item.destinationAccountId)} · {item.bankOccurredOn??formatInTimezone(item.occurredAt, timezone)}</p>{item.dailyImpact && <p className="mt-0.5 text-xs font-medium text-violet-800">{t('Utility:')} {formatMoney(item.dailyImpact, item.currency)}/{t('day')}</p>}</div><div className="transaction-amount col-span-2 min-w-0 text-right sm:shrink-0"><p className="money-value font-bold">{item.isLending ? '' : income ? '+' : transfer ? '↔' : '−'}{formatMoney(item.isLending ? item.outstandingAmount ?? item.amount : item.kind === 'expense' ? item.netExpenseAmount ?? item.amount : item.amount, item.currency)}</p>{item.isLending && <p className="mt-1 text-xs font-semibold text-blue-800">{t('Still owed to you')}{item.loanDueOn ? ` · ${t('Expected back by')} ${item.loanDueOn}` : ''}</p>}{item.kind === 'expense' && item.reimbursedAmount && !/^0(?:\.0+)?$/.test(item.reimbursedAmount) && <p className="mt-1 text-xs text-muted">{t('Paid {paid} · received back {returned}', { paid: formatMoney(item.amount, item.currency), returned: formatMoney(item.reimbursedAmount, item.currency) })}</p>}{item.originalTransactionId && <p className="mt-1 text-xs text-muted">{t('For: {expense}', { expense: item.originalTransactionTitle ?? t('Expense') })}</p>}{!experimental && actions}</div>{experimental && !selectionMode && !item.voidedAt && <button className="xp-expand"
+      aria-label={t('Actions for {name}', {name:title})} aria-expanded={expanded} aria-controls={expanded ? actionId : undefined}
+      onClick={() => setExpanded(!expanded)}><ChevronDown/></button>}
+    {experimental && expanded && actions}</Card>;
 }
 
 type PairCandidate = { id:string; direction:'debit'|'credit'; amount:string; currency:string; occurredOn:string; merchant:string|null; accountName:string };

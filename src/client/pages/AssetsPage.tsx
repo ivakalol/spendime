@@ -1,3 +1,5 @@
+import { useInterface } from '../experimental/Interface';
+import { Link } from 'react-router-dom';
 import { CurrencySelect } from '../components/CurrencySelect';
 import { Archive, ArrowDownUp, BarChart3, Pencil, Plus, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
@@ -19,6 +21,7 @@ import { decimalSign, formatMoney, formatPercent, moneyInputValue } from '../uti
 import { useLanguage } from '../i18n';
 
 export default function AssetsPage() {
+  const { experimental } = useInterface();
   const { t } = useLanguage();
 
   const query = useAssets(true);
@@ -26,6 +29,7 @@ export default function AssetsPage() {
   const [selected, setSelected] = useState<Asset | null>(null);
   return <>
     <PageHeader eyebrow="Ownership" title="Assets" description="Things you own that have financial value, such as a car, a home or an investment." action={<Button onClick={() => setCreate(true)}><Plus className="size-4" />{t("Add asset")}</Button>} />
+    {experimental && <div className="xp-related"><Link to="/app/liabilities">{t('Debts & loans')} →</Link></div>}
     {query.isPending ? <LoadingState /> : query.isError ? <ErrorState error={query.error} retry={() => query.refetch()} /> : query.data.length === 0 ? <EmptyState icon={<BarChart3 />} title="No assets yet" description="Add an investment, depreciating item, or custom asset to track its value over time." action={<Button onClick={() => setCreate(true)}>{t("Create asset")}</Button>} /> : <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3">{query.data.map((asset) => <button key={asset.id} onClick={() => setSelected(asset)} className="group min-w-0 rounded-3xl text-left outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[.99]"><AssetCard asset={asset} /></button>)}</div>}
     <CreateAsset open={create} onClose={() => setCreate(false)} />
     {selected && <AssetDetail asset={selected} onClose={() => setSelected(null)} />}
@@ -34,6 +38,7 @@ export default function AssetsPage() {
 
 export function AssetCard({ asset }: { asset: Asset }) {
   const {t}=useLanguage();
+  const { experimental } = useInterface();
   const sign = decimalSign(asset.absoluteReturn);
   return <Card className={`mobile-entity-card card-lift h-full overflow-hidden ${asset.isArchived ? 'opacity-50' : ''}`}>
     <div aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 ${asset.classification === 'appreciating' ? 'bg-emerald-500' : asset.classification === 'depreciating' ? 'bg-amber-500' : 'bg-blue-500'}`} />
@@ -42,6 +47,7 @@ export function AssetCard({ asset }: { asset: Asset }) {
     <p data-long-value={formatMoney(asset.currentValue, asset.currency).length > 12 || undefined} className="money-value mt-1 text-2xl font-bold">{formatMoney(asset.currentValue, asset.currency)}</p>
     <p className="mt-3 text-xs text-muted">{t('Contributed')} {formatMoney(asset.cumulativePrincipal, asset.currency)}</p>
     <p className={`mt-0.5 text-sm font-semibold ${sign > 0 ? 'text-emerald-800' : sign < 0 ? 'text-rose-800' : 'text-muted'}`}>{sign > 0 ? '▲' : sign < 0 ? '▼' : '—'} {formatMoney(asset.absoluteReturn, asset.currency)} · {formatPercent(asset.percentageReturn)}</p>
+    {experimental && <span className="xp-link">{t('Value & history')} →</span>}
   </Card>;
 }
 
