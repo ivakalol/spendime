@@ -208,7 +208,38 @@ export async function getDashboard(
     FROM transaction_spending t LEFT JOIN categories c ON c.id=t.effective_category_id
     WHERE t.voided_at IS NULL AND t.occurred_at >= $1 AND t.occurred_at < $2
     ORDER BY t.occurred_at DESC,t.id DESC LIMIT 6`,range)).rows;
-  return {allocatedIncome,moneyLent,timeframe,bounds,comparisonBounds,previousCashFlow,balanceTotals,recentTransactions,cashFlow,utilityImpact,assetSummary,liabilitySummary,
+  const plannedExpenses = (await client.query(`
+    WITH schedules AS (
+      SELECT id, name, amount, currency, next_due_on,
+        LEAST(ends_on, $2::date - 1) AS last_day,
+        interval_count * CASE interval_unit
+          WHEN 'day' THEN 1 WHEN 'week' THEN 7 WHEN 'month' THEN 28 WHEN 'year' THEN 365
+        END AS minimum_days,
+        CASE interval_unit
+          WHEN 'day' THEN make_interval(days => interval_count)
+          WHEN 'week' THEN make_interval(weeks => interval_count)
+          WHEN 'month' THEN make_interval(months => interval_count)
+          WHEN 'year' THEN make_interval(years => interval_count)
+        END AS cadence
+      FROM recurring_rules
+      WHERE is_active AND kind = 'expense'
+        AND next_due_on < $2::date AND (ends_on IS NULL OR ends_on >= $1::date)
+    ), occurrences AS (
+      SELECT schedules.*, (next_due_on + cadence * offset_index)::date AS due_on
+      FROM schedules
+      CROSS JOIN LATERAL generate_series(0, (last_day - next_due_on) / minimum_days) AS offset_index
+    )
+    SELECT id, name, amount, currency, due_on::text AS "dueOn"
+    FROM occurrences o
+    WHERE due_on BETWEEN $1::date AND last_day
+      AND NOT EXISTS (
+        SELECT 1 FROM transactions t
+        WHERE t.recurring_rule_id = o.id AND t.voided_at IS NULL
+          AND (t.occurred_at AT TIME ZONE $3)::date = o.due_on
+      )
+    ORDER BY due_on, name, id
+  `, [bounds.startLocal,bounds.endLocalExclusive,bounds.timezone])).rows;
+  return {plannedExpenses,allocatedIncome,moneyLent,timeframe,bounds,comparisonBounds,previousCashFlow,balanceTotals,recentTransactions,cashFlow,utilityImpact,assetSummary,liabilitySummary,
     spendingByCategory,accountBalances,trends:{actualCashFlow:actualTrend,
       utilityImpact:utilityTrend,assetUnrealizedGainChange:assetGrowthTrend}};
 }

@@ -105,9 +105,21 @@ export default function DashboardPage() {
       <p className="mt-1 text-sm text-muted">{t('Includes regular income and monthly shares. Income and net cash flow above use actual payment dates.')}</p>
     </Card>
   ));
+  const planned = Boolean(data.plannedExpenses?.length) && <Card className="mb-4">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-bold">{t('Planned expenses')}</h2>
+      <Link to="/app/recurring" className="text-sm font-semibold underline">{t('Regular payments')}</Link>
+    </div>
+    <ul className="mt-2 space-y-2">
+      {data.plannedExpenses?.map(expense => <li key={expense.id + expense.dueOn} className="flex justify-between gap-3">
+        <span>{expense.name} <small className="text-muted">{formatDate(expense.dueOn, language)}</small></span>
+        <strong className="money-value">{formatMoney(expense.amount, expense.currency)}</strong>
+      </li>)}
+    </ul>
+  </Card>;
   const lending = Boolean(data.moneyLent?.length) && <Card className="mb-4 border-blue-200 bg-blue-50"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">{t('Money owed to you')}</h2><p className="mt-1 text-xs text-muted">{t('Outstanding loans to other people. Separate from your available balance and spending.')}</p></div><Link to="/app/transactions?type=lending" className="text-sm font-semibold underline">{t('View money lent')}</Link></div><div className="mt-3 flex flex-wrap gap-4">{data.moneyLent?.map(item=><strong className="money-value" key={item.currency}>{formatMoney(item.outstandingAmount,item.currency)}</strong>)}</div></Card>;
   return <>
-    {isNew ? <Overview data={data} period={period} range={range} currency={currency} setup={setup} lending={<>{allocation}{lending}</>}
+    {isNew ? <Overview data={data} period={period} range={range} currency={currency} setup={setup} lending={<>{allocation}{planned}{lending}</>}
       periods={periodButtons} dates={<>{dates}{customMonth && <Link className="xp-link" to="/app/settings">{t('Budget month · starts on day {day}', {day: me.data?.monthStartDay??1})}</Link>}</>}
       comparison={formatDateRange(data.comparisonBounds.startLocal, addCalendarDays(data.comparisonBounds.endLocalExclusive,-1), language)}
       addAccount={() => setAccount(true)} addTransaction={() => setAdding(true)} /> : <>
@@ -122,6 +134,7 @@ export default function DashboardPage() {
     {lending}
     <div className="mobile-kpis grid gap-2 sm:gap-4 md:grid-cols-3"><Metric label={`${t('Spending')} · ${currency}`} value={formatMoney(cash?.actualSpending,currency)} detail={period==='total'?'All recorded spending':spendingChange(cash?.actualSpending??'0',previous?.actualSpending??'0')}/><Metric label={`${t('Income')} · ${currency}`} value={formatMoney(cash?.actualIncome,currency)} detail={period==='total'?'All recorded income':t('Previous period: {amount}', {amount: formatMoney(previous?.actualIncome,currency)})}/><Metric label={`${t('Net cash flow')} · ${currency}`} value={formatMoney(cash?.ordinaryNetCashFlow,currency)} detail="Money in minus money out, on their actual dates"/></div>
     {allocation}
+    {planned}
     <p className="my-3 text-xs leading-relaxed text-muted sm:my-4">{t("Transfers and opening balances are excluded. Assets, loans and repayments are tracked separately from everyday income and spending.")}</p>
     <div className="grid items-start gap-3 sm:gap-5 xl:grid-cols-[1.25fr_1fr]"><SpendingTrend data={data} currency={currency} period={period}/><SpendingDonut rows={data.spendingByCategory} currency={currency}/></div>
     <div className="mt-3 grid gap-3 sm:mt-5 sm:gap-5 lg:grid-cols-2"><Card><div className="flex items-center justify-between"><h2 className="font-bold">{t("Your accounts")}</h2><Button variant="ghost" onClick={()=>setAccount(true)}>{t("Add account")}</Button></div>{data.accountBalances.length ? <ul className="dashboard-accounts mt-1 divide-y divide-brand/10 sm:mt-3">{data.accountBalances.map(row=><li key={row.accountId}><Link to="/app/accounts" className="flex min-h-14 items-center justify-between gap-3 py-2 sm:min-h-16 sm:py-3"><span className="min-w-0 flex-1"><span className="block break-words font-semibold">{row.name}</span><span className="text-xs text-muted">{row.currency}</span></span><strong data-long-value={formatMoney(row.currentBalance,row.currency).length > 12 || undefined} className="money-value max-w-[55%] text-right">{formatMoney(row.currentBalance,row.currency)}</strong></Link></li>)}</ul> : <p className="py-6 text-sm text-muted">{t("Add a bank, cash or savings account to start tracking your money.")}</p>}</Card>

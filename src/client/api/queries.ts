@@ -91,8 +91,8 @@ export const useUpdateAssetValuation = (assetId: string, valuationId: string) =>
 export const useCreateLiability = () => useDomainMutation<LiabilityInput, Liability>('/api/liabilities', 'POST', [keys.liabilities, keys.dashboard]);
 export const useUpdateLiability = (id: string) => useDomainMutation<LiabilityInput, Liability>(`/api/liabilities/${id}`, 'PATCH', [keys.liabilities, keys.dashboard]);
 export const useCancelLiability = () => useDomainMutation<string, void>((id) => `/api/liabilities/${id}`, 'DELETE', [keys.liabilities, keys.dashboard]);
-export const useCreateRecurring = () => useDomainMutation<RecurringInput, RecurringRule>('/api/recurring-rules', 'POST', [keys.recurring]);
-export const useUpdateRecurring = (id: string) => useDomainMutation<RecurringInput, RecurringRule>(`/api/recurring-rules/${id}`, 'PATCH', [keys.recurring]);
-export const useDisableRecurring = () => useDomainMutation<string, void>((id) => `/api/recurring-rules/${id}`, 'DELETE', [keys.recurring]);
+export const useCreateRecurring = () => useDomainMutation<RecurringInput, RecurringRule>('/api/recurring-rules', 'POST', [keys.recurring, keys.dashboard]);
+export const useUpdateRecurring = (id: string) => useDomainMutation<RecurringInput, RecurringRule>(`/api/recurring-rules/${id}`, 'PATCH', [keys.recurring, keys.dashboard]);
+export const useDisableRecurring = () => useDomainMutation<string, void>((id) => `/api/recurring-rules/${id}`, 'DELETE', [keys.recurring, keys.dashboard]);
 
 export const useSavePreferences = () => useDomainMutation<{baseCurrency?: string; timezone?: string; completeOnboarding?: true; customMonthEnabled?: boolean; monthStartDay?: number}, {saved: boolean}>('/api/auth/preferences', 'PATCH', [keys.me, keys.dashboard]);

@@ -540,6 +540,21 @@ describe('financial CRUD and analytics with PostgreSQL RLS', () => {
     expect((await daily('2031-12-20')).allocatedIncome).toEqual([]);
   });
 
+  it('shows two bounded planned expenses without posting cash movements', async () => {
+    const { id } = (await agentA.post('/api/recurring-rules').send({
+      name: 'Rent plan', kind: 'expense', sourceAccountId: cashId, categoryId,
+      currency: 'EUR', amount: '250', intervalCount: 1, intervalUnit: 'month',
+      startsOn: '2034-02-05', nextDueOn: '2034-02-05', endsOn: '2034-03-05',
+    }).expect(201)).body.data;
+    for (const month of ['02', '03', '04']) {
+      const { data } = (await agentA.get('/api/dashboard?timeframe=this-month&anchor=2034-'+month+'-15').expect(200)).body;
+      expect(data.cashFlow).toEqual([]);
+      expect(data.plannedExpenses.filter((expense: {id:string}) => expense.id === id)).toEqual(
+        month === '04' ? [] : [expect.objectContaining({dueOn: '2034-'+month+'-05', amount:'250.0000'})],
+      );
+    }
+  });
+
   it('clamps short months, preserves cents and includes ordinary income once', async () => {
     const receipt = { kind: 'income', destinationAccountId: bankId, amount: '100.00',
       currency: 'EUR', occurredAt: '2033-01-31T12:00:00Z' };

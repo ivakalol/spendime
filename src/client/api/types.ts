@@ -113,6 +113,7 @@ export interface DashboardData {
   moneyLent?: Array<{currency:string;outstandingAmount:string;peoplePayments:number}>;
   timeframe: string;
   comparisonBounds: {startLocal: string; endLocalExclusive: string};
+  plannedExpenses?: Array<{id:string; name:string; dueOn:string; currency:string; amount:string}>;
   allocatedIncome?: Array<{currency:string; amount:string}>;
   previousCashFlow: Array<{currency:string; actualSpending:string; actualIncome:string}>;
   balanceTotals: Array<{currency:string; balance:string}>;
