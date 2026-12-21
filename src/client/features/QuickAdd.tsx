@@ -1,9 +1,9 @@
-import { useInterface } from '../experimental/Interface';
+import { useInterface } from '../newInterface/Interface';
 import { LendingFields } from './LendingFields';
 import { RepaymentDetails } from './RepaymentDetails';
 import { categoryLabel } from '../utils/categoryLabel';
-import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, CalendarDays, Clock3, PackageOpen, Undo2 } from 'lucide-react';
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { ArrowDownLeft, ArrowRightLeft, ArrowUpRight, CalendarDays, ChevronDown, Clock3, HandCoins, LayoutGrid, PackageOpen, RotateCcw, Undo2 } from 'lucide-react';
+import { type FormEvent, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useAccounts, useAssets, useCategories, useCreateTransaction, useEvents, useLiabilities, useMe } from '../api/queries';
 import type { Transaction, TransactionCreateInput, TransactionKind } from '../api/types';
 import { Button, ErrorState, Field, FormError, Input, Modal, Select } from '../components/ui';
@@ -23,7 +23,7 @@ const modes: Array<{ value: TransactionKind | 'amortized' | 'lending'; label: st
 
 export function QuickAdd({ open, onClose, reimbursing, onSaved }: { onSaved?: () => void; open: boolean; onClose: () => void; reimbursing?: Transaction }) {
   const {t}=useLanguage();
-  const { experimental } = useInterface();
+  const { isNew } = useInterface();
   const accounts = useAccounts(false);
   const categories = useCategories(false);
   const assets = useAssets(false);
@@ -33,6 +33,13 @@ export function QuickAdd({ open, onClose, reimbursing, onSaved }: { onSaved?: ()
   const mutation = useCreateTransaction();
   const [mode, setMode] = useState<(typeof modes)[number]['value']>(reimbursing ? 'reimbursement' : 'expense');
   const common = ['expense', 'income', 'transfer'];
+  const advancedId = useId();
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const [moreTypes, setMoreTypes] = useState(false);
+  const entryIcon = (item: (typeof modes)[number]) =>
+    item.value === 'lending' ? HandCoins : item.value === 'refund' ? RotateCcw : item.icon;
+  const advanced = !common.includes(mode) ? modes.find(item => item.value === mode) : undefined;
+  const MoreIcon = advanced ? entryIcon(advanced) : LayoutGrid;
   const canLinkEvent = ['expense', 'amortized', 'refund'].includes(mode);
   const events = useEvents(open && canLinkEvent);
   const [eventId, setEventId] = useState('');
@@ -59,12 +66,12 @@ export function QuickAdd({ open, onClose, reimbursing, onSaved }: { onSaved?: ()
   const [days, setDays] = useState('365');
   const activeAccounts = accounts.data?.filter((item) => !item.isArchived) ?? [];
   useEffect(() => {
-    if (!experimental || !open || accounts.data?.length !== 1) return;
+    if (!isNew || !open || accounts.data?.length !== 1) return;
     const only = accounts.data[0]!;
     if (only.isArchived) return;
     if (['income', 'refund', 'reimbursement'].includes(mode)) setDestination(only.id);
     else if (mode !== 'transfer') setSource(only.id);
-  }, [experimental, accounts.data, mode, open]);
+  }, [isNew, accounts.data, mode, open]);
   const currency = activeAccounts.find((item) => item.id === (['income','refund','reimbursement'].includes(mode) ? destination : source))?.currency ?? me.data?.baseCurrency ?? 'EUR';
   const needsSource = ['expense', 'amortized', 'lending', 'transfer', 'asset_purchase', 'liability_payment'].includes(mode);
   const needsDestination = ['income', 'refund', 'reimbursement', 'transfer'].includes(mode);
@@ -102,24 +109,32 @@ export function QuickAdd({ open, onClose, reimbursing, onSaved }: { onSaved?: ()
       amortizationEnd: mode === 'amortized' ? endDate.toISOString().slice(0, 10) : null,
       ...(canLinkEvent && eventId ? { eventId } : {}),
     };
-    mutation.mutate(payload, { onSuccess: () => { setAmount(''); setDescription(''); setEventId(''); if (experimental) onSaved?.(); onClose(); } });
+    mutation.mutate(payload, { onSuccess: () => { setAmount(''); setDescription(''); setEventId(''); if (isNew) onSaved?.(); onClose(); } });
   };
   const invalidTransfer = mode === 'transfer' && source !== '' && destination !== '' && (source === destination || activeAccounts.find(a=>a.id===destination)?.currency !== currency);
 
-  return <Modal open={open} onClose={onClose} closeDisabled={mutation.isPending} title="Quick add" description={experimental ? undefined : 'Record spending, income or money paid back to you.'}>
+  return <Modal open={open} onClose={onClose} closeDisabled={mutation.isPending} title="Quick add" description={isNew ? undefined : 'Record spending, income or money paid back to you.'}>
     <form className="grid gap-5" onSubmit={submit}>
-      {experimental ? <div className="xp-entry" role="group" aria-label={t('Entry type')}>
+      {isNew ? <div className="xp-entry" role="group" aria-label={t('Entry type')}>
         {common.map(value => {
           const item = modes.find(option => option.value === value)!;
           return <button key={value} type="button" aria-pressed={mode === value} disabled={mutation.isPending}
-            onClick={() => setMode(item.value)}><item.icon aria-hidden="true"/>{t(item.label)}</button>;
+            onClick={() => { setMode(item.value); setMoreTypes(false); }}><item.icon aria-hidden="true"/>{t(item.label)}</button>;
         })}
-        <Select aria-label="More entry types" value={common.includes(mode) ? '' : mode} disabled={mutation.isPending}
-          onChange={event => setMode(event.target.value as typeof mode)}>
-          <option value="" disabled>{t('More entry types')}</option>
-          {modes.filter(item => !common.includes(item.value)).map(item =>
-            <option key={item.value} value={item.value}>{t(item.label)}</option>)}
-        </Select>
+        <button type="button" className="xp-more-types" aria-expanded={moreTypes} aria-controls={advancedId}
+          ref={moreButton} data-selected={Boolean(advanced)} disabled={mutation.isPending} onClick={() => setMoreTypes(!moreTypes)}>
+          <MoreIcon aria-hidden="true"/>
+          {advanced ? t(advanced.label) : t('More entry types')}<ChevronDown aria-hidden="true"/>
+        </button>
+        <div id={advancedId} className="xp-advanced" hidden={!moreTypes}>
+          {modes.filter(item => !common.includes(item.value)).map(item => {
+            const Icon = entryIcon(item);
+            return <button key={item.value} type="button" aria-pressed={mode === item.value} disabled={mutation.isPending}
+              onClick={() => { setMode(item.value); setMoreTypes(false); moreButton.current?.focus({preventScroll:true}); }}>
+              <Icon aria-hidden="true"/>{t(item.label)}
+            </button>;
+          })}
+        </div>
       </div> : <ScrollRail activeValue={mode} className="entry-types" role="radiogroup" aria-label={t('Entry type')} onKeyDown={event => {
         const index = modes.findIndex(item => item.value === mode);
         const next = event.key === 'Home' ? 0 : event.key === 'End' ? modes.length - 1 : ['ArrowRight', 'ArrowDown'].includes(event.key) ? (index + 1) % modes.length : ['ArrowLeft', 'ArrowUp'].includes(event.key) ? (index + modes.length - 1) % modes.length : -1;
@@ -141,9 +156,9 @@ export function QuickAdd({ open, onClose, reimbursing, onSaved }: { onSaved?: ()
       {mode === 'reimbursement' && <RepaymentDetails original={original} shares={shares} amount={amount} currency={currency} initialExpense={reimbursing} onValidityChange={setInvalidRepayment} onChange={(id, items, inherited) => { setOriginal(id ?? ""); setShares(items); if (inherited !== undefined) setCategory(inherited ?? ""); }} />}
       {mode === 'asset_purchase' && <Field label="Asset"><Select disabled={assets.isPending || (assets.isError && !assets.data)} value={asset} onChange={(event) => setAsset(event.target.value)} required><option value="">{t("Choose asset")}</option>{assets.data?.filter((item) => item.currency === currency && !item.isArchived).map((item) => <option translate="no" key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>}
       {mode === 'liability_payment' && <Field label="Liability"><Select disabled={liabilities.isPending || (liabilities.isError && !liabilities.data)} value={liability} onChange={(event) => setLiability(event.target.value)} required><option value="">{t("Choose liability")}</option>{liabilities.data?.filter((item) => item.currency === currency && item.status === 'active').map((item) => <option translate="no" key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>}
-      {['expense', 'income', 'refund', 'amortized', 'asset_purchase', 'liability_payment'].includes(mode) && <Field label="Category" hint={experimental ? undefined : mode === 'reimbursement' ? 'The category labels this repayment. Linked expenses keep their own categories.' : 'What kind of spending or income was this? Optional, but useful for your spending breakdown.'}><Select disabled={categories.isPending || (categories.isError && !categories.data)} value={category} onChange={(event) => setCategory(event.target.value)}><option value="">{t("Uncategorized")}</option>{categoryOptions.map((item) => <option translate="no" key={item.id} value={item.id}>{categoryLabel(item,t)}</option>)}</Select></Field>}
+      {['expense', 'income', 'refund', 'amortized', 'asset_purchase', 'liability_payment'].includes(mode) && <Field label="Category" hint={isNew ? undefined : mode === 'reimbursement' ? 'The category labels this repayment. Linked expenses keep their own categories.' : 'What kind of spending or income was this? Optional, but useful for your spending breakdown.'}><Select disabled={categories.isPending || (categories.isError && !categories.data)} value={category} onChange={(event) => setCategory(event.target.value)}><option value="">{t("Uncategorized")}</option>{categoryOptions.map((item) => <option translate="no" key={item.id} value={item.id}>{categoryLabel(item,t)}</option>)}</Select></Field>}
       {mode === 'amortized' && <div className="rounded-2xl border border-amber-200/60 bg-amber-50/80 p-4 shadow-sm"><Field label="Expected use (days)" hint="Your balance and spending include the full price today. The daily cost is also spread over the days you use it."><Input type="number" inputMode="numeric" min="1" max="36500" value={days} onChange={(event) => setDays(event.target.value)} required /></Field></div>}
-      {experimental && canLinkEvent && events.isError && <ErrorState error={events.error} retry={() => events.refetch()}/>}
+      {isNew && canLinkEvent && events.isError && <ErrorState error={events.error} retry={() => events.refetch()}/>}
       {canLinkEvent && events.data && events.data.length > 0 && <Field label="Event" hint="Optional">
         <Select value={eventId} onChange={event => setEventId(event.target.value)} disabled={mutation.isPending}>
           <option value="">{t('No event')}</option>

@@ -1,4 +1,4 @@
-import { useInterface } from '../experimental/Interface';
+import { useInterface } from '../newInterface/Interface';
 import { useCategories } from '../api/queries';
 import { categoryLabel } from '../utils/categoryLabel';
 import { useEffect, useState } from 'react';
@@ -70,7 +70,7 @@ function nextMonth(date:string):string {
 
 export function SpendingTrend({ data, currency, period }: { data: DashboardData; currency: string; period: 'day'|'week'|'month'|'year'|'total' }) {
   const {t}=useLanguage();
-  const { experimental } = useInterface();
+  const { isNew } = useInterface();
   const [visible,setVisible]=useState<VisibleSeries>(savedSeries);
   useEffect(()=>{try { localStorage.setItem(chartStorageKey,JSON.stringify(visible)); } catch {}},[visible]);
   const toggle=(key:Series,checked:boolean)=>setVisible(current=>{
@@ -112,11 +112,11 @@ export function SpendingTrend({ data, currency, period }: { data: DashboardData;
       {series.map(({key,label,color})=><label key={key} className="cursor-pointer">
         <input type="checkbox" className="peer sr-only" checked={visible[key]} onChange={event=>toggle(key,event.target.checked)}/>
         <span className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-brand/15 px-2 text-xs font-semibold text-muted transition-colors hover:border-brand/30 peer-checked:border-brand peer-checked:bg-brand peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-accent sm:gap-2 sm:px-3 sm:text-sm">
-          <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{backgroundColor:color}}/>{experimental && key === 'cost' ? t('Spread cost') : t(label)}
+          <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{backgroundColor:color}}/>{isNew && key === 'cost' ? t('Spread cost') : t(label)}
         </span>
       </label>)}
     </div>
-    {(!experimental || visible.cost) && <p className="mt-3 text-xs leading-relaxed text-muted">{t("Actual spending is recorded on the purchase date. Cost spread over use days distributes amortized purchases across their use period.")}</p>}
+    {(!isNew || visible.cost) && <p className="mt-3 text-xs leading-relaxed text-muted">{t("Actual spending is recorded on the purchase date. Cost spread over use days distributes amortized purchases across their use period.")}</p>}
     {meaningfulKeys.length ? <>
       <div className="mt-4 h-56 sm:mt-6 sm:h-64" role="img" aria-label={t('Selected trends over time in {currency}; values available in the table below.', {currency})}>
         <ResponsiveContainer><AreaChart data={rows} margin={{top:12,bottom:12,left:0,right:12}}>

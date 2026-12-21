@@ -1,5 +1,9 @@
 # Spendime interface review
 
+This review records the initial rollout. The screenshots use the original names.
+Experimental is now **New**, the default, and Classic is **Old**.
+See [Interface preference](frontend.md#interface-preference) for current behavior.
+
 ## Audit and implementation priorities
 
 This is a heuristic walkthrough of the authenticated app and its code, not a usability study with participants. I used the repository's fictional owner fixtures in Chrome at 1440 × 960 and 390 × 844 with a fixed date of October 19, 2026. I exercised periods, entry, navigation, filtering, bulk selection, editors, bank country selection, a rejected match, language and custom month controls. Projects and events start empty in this fixture. The disabled completion control correctly blocks unfinished bank review.

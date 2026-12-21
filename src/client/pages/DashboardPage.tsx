@@ -1,5 +1,5 @@
-import { useInterface } from '../experimental/Interface';
-import { Overview } from '../experimental/Overview';
+import { useInterface } from '../newInterface/Interface';
+import { Overview } from '../newInterface/Overview';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -59,7 +59,7 @@ function formatDateRange(from:string,to:string,language:'en'|'bg') {
 }
 
 export default function DashboardPage() {
-  const { experimental } = useInterface();
+  const { isNew } = useInterface();
   const me = useMe();
   const {language,t}=useLanguage();
   const [period,setPeriod] = useState(savedPeriod);
@@ -101,7 +101,7 @@ export default function DashboardPage() {
       </div>;
   const lending = Boolean(data.moneyLent?.length) && <Card className="mb-4 border-blue-200 bg-blue-50"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold">{t('Money owed to you')}</h2><p className="mt-1 text-xs text-muted">{t('Outstanding loans to other people. Separate from your available balance and spending.')}</p></div><Link to="/app/transactions?type=lending" className="text-sm font-semibold underline">{t('View money lent')}</Link></div><div className="mt-3 flex flex-wrap gap-4">{data.moneyLent?.map(item=><strong className="money-value" key={item.currency}>{formatMoney(item.outstandingAmount,item.currency)}</strong>)}</div></Card>;
   return <>
-    {experimental ? <Overview data={data} period={period} range={range} currency={currency} setup={setup} lending={lending}
+    {isNew ? <Overview data={data} period={period} range={range} currency={currency} setup={setup} lending={lending}
       periods={periodButtons} dates={<>{dates}{customMonth && <Link className="xp-link" to="/app/settings">{t('Budget month · starts on day {day}', {day: me.data?.monthStartDay??1})}</Link>}</>}
       comparison={formatDateRange(data.comparisonBounds.startLocal, addCalendarDays(data.comparisonBounds.endLocalExclusive,-1), language)}
       addAccount={() => setAccount(true)} addTransaction={() => setAdding(true)} /> : <>

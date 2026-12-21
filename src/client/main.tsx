@@ -6,5 +6,5 @@ import { App } from './app/App';
 import { queryClient } from './app/queryClient';
 import { LanguageProvider } from './i18n';
 import './styles.css';
-import './experimental/interface.css';
+import './newInterface/interface.css';
 createRoot(document.getElementById('root')!).render(<StrictMode><LanguageProvider><QueryClientProvider client={queryClient}><BrowserRouter><App/></BrowserRouter></QueryClientProvider></LanguageProvider></StrictMode>);

@@ -1,4 +1,4 @@
-import { useInterface } from '../experimental/Interface';
+import { useInterface } from '../newInterface/Interface';
 import { useLanguage, translate, getLanguage } from '../i18n';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Landmark, RefreshCw, Unplug } from 'lucide-react';
@@ -22,7 +22,7 @@ const post = async <T,>(path:string, body?:unknown) => (await apiRequest<ApiEnve
 const date = (value:string|null, timezone:string) => value ? formatInTimezone(value, timezone) : translate(getLanguage(), 'Not yet');
 
 export default function BankingPage() {
-  const { experimental } = useInterface();
+  const { isNew } = useInterface();
   const { t } = useLanguage();
 
   const qc=useQueryClient();
@@ -53,11 +53,11 @@ export default function BankingPage() {
     <PageHeader eyebrow="Open banking" title="Banking" description="Connect a bank through its secure authorization page." />
     <Card className="mb-3 border-amber-200 sm:mb-5 bg-amber-50/70"><div className="flex flex-wrap items-center gap-2"><Badge tone="warning">{production?t("Restricted production"):t("Sandbox / evaluation")}</Badge><p className="text-sm text-muted">{production?t("Only accounts linked in Enable Banking Restricted Mode can be accessed. Review the first booked import before enabling future automatic posting."):t("Availability and bank behavior depend on Enable Banking. Public production access requires separate approval.")}</p></div></Card>
     {notice && <Card className="mb-3 sm:mb-5"><p className="text-sm">{notice==='connected'?t("Bank authorization completed. Link each account below to import it."):t("Bank authorization was not completed. You can try again.")}</p><Button variant="ghost" onClick={()=>{setNotice(null);history.replaceState({},'',location.pathname);}}>{t("Dismiss")}</Button></Card>}
-    {experimental && connected && <div className="xp-related">
+    {isNew && connected && <div className="xp-related">
       <Button variant="secondary" aria-expanded={addingBank} onClick={() => setAddingBank(!addingBank)}>{addingBank ? t('Cancel') : t('Connect a bank')}</Button>
       <RouterLink to="/app/banking/reconciliation">{t('Bank reconciliation')} →</RouterLink>
     </div>}
-    {(!experimental || !connected || addingBank) && <Card className="mb-3 sm:mb-5"><div className="mb-4 flex items-center gap-2"><Landmark className="size-5 text-brand"/><h2 className="font-bold">{t("Connect a bank")}</h2></div>
+    {(!isNew || !connected || addingBank) && <Card className="mb-3 sm:mb-5"><div className="mb-4 flex items-center gap-2"><Landmark className="size-5 text-brand"/><h2 className="font-bold">{t("Connect a bank")}</h2></div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[140px_1fr] sm:gap-3"><Field label="Country"><Select value={country} onChange={(e)=>setCountry(e.target.value)}><option value="BG">{t("Bulgaria")}</option><option value="DE">{t("Germany")}</option><option value="FR">{t("France")}</option><option value="NL">{t("Netherlands")}</option></Select></Field><Field label="Search banks"><Input value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="Search by bank name" /></Field></div>
       {institutions.isPending?<LoadingState label="Loading available banks…"/>:institutions.isError?<ErrorState error={institutions.error} retry={()=>institutions.refetch()}/>:<div role="region" aria-label={t("Available banks")} tabIndex={0} className="mt-3 grid max-h-64 sm:mt-4 gap-2 overflow-auto overscroll-contain">{bankList.length?bankList.map((bank)=><div key={`${bank.country}:${bank.name}`} className="flex items-center justify-between gap-2 rounded-2xl border border-brand/10 px-3 py-2"><span className="min-w-0 flex-1 break-words text-sm font-medium">{bank.name} {bank.beta&&<Badge tone="warning">{t("Beta")}</Badge>}</span><Button variant="secondary" disabled={connect.isPending} onClick={()=>connect.mutate(bank)}>{t("Connect")}</Button></div>):<p className="py-4 text-sm text-muted">{t("No matching banks were returned for this country.")}</p>}</div>}
       <FormError error={connect.error}/><p className="mt-3 text-xs text-muted">{t("Spendime never asks for your banking password. Authorization happens with your bank through Enable Banking.")}</p>

@@ -108,6 +108,7 @@ const listSchema = paginationSchema.extend({
     'expense', 'income', 'refund', 'reimbursement', 'transfer', 'asset_purchase', 'asset_sale',
     'liability_drawdown', 'liability_payment', 'adjustment',
   ]).optional(),
+  uncategorized: z.enum(['true','false']).optional(),
   lending: z.enum(['true','false']).optional(),
   currency: currencySchema.optional(),
   projectLinkable: z.enum(['true', 'false']).optional(),
@@ -134,6 +135,7 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
     }
     const result = await inUserTransaction(pool, request, (client) => listTransactions(client, {
       limit: query.limit, offset: query.offset, from: query.from, to: query.to,
+      uncategorized: query.uncategorized === 'true',
       accountId: query.accountId, categoryId: query.categoryId, kind: query.kind,
       assetId: query.assetId, liabilityId: query.liabilityId, search: query.search, lending: query.lending === 'true' ? true : undefined,
       currency: query.currency, spendingLinkable: query.spendingLinkable === 'true' || query.projectLinkable === 'true',

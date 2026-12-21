@@ -33,7 +33,11 @@ export function Navigation({ add, logout }: { add: () => void; logout: () => voi
     ] }] : []),
   ];
   function item({path, label, icon: Icon}: typeof settings) {
-    return <NavLink key={path} to={path ? '/app/' + path : '/app'} end onClick={() => setMore(false)}>
+    const to = path ? '/app/' + path : '/app';
+    return <NavLink key={path} to={to} end onClick={() => {
+      setMore(false);
+      if (pathname === to) window.scrollTo({top:0, behavior:'instant'});
+    }}>
       <Icon aria-hidden="true" />{label}
     </NavLink>;
   }

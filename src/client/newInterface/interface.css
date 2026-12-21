@@ -1,4 +1,4 @@
-/* Every selector is rooted at the experimental shell or its portal layer. */
+/* Every selector is rooted at the New shell or its portal layer. */
 .xp {
   --line: #dce1db;
   --quiet: #546664;
@@ -123,10 +123,30 @@
 .xp-entry button,.xp-filter button { display:flex; align-items:center; justify-content:center; gap:5px; background:#edf0ea; min-height:44px; border-radius:10px; font-size:.84rem; font-weight:600; padding:6px 12px; }
 .xp-entry button { flex-direction:column; padding:8px 2px; overflow-wrap:anywhere; }
 .xp-entry svg,.xp-filter svg { height:18px; width:18px; }
-.xp-entry > span { grid-column:1/-1; }
-.xp-entry select { font-size:1rem; min-height:44px; }
-.xp-entry select:has(option:checked:not([disabled])) { background:var(--soft); border-color:var(--action); }
-.xp-filter { margin-bottom:12px; }
+.xp-entry .xp-more-types { grid-column:1/-1; flex-direction:row; gap:8px; }
+.xp-more-types[aria-expanded=true] svg:last-child { transform:rotate(180deg); }
+.xp-entry .xp-more-types[data-selected=true] { color:white; background:#143b3a; }
+.xp-advanced:not([hidden]) { display:grid; grid-column:1/-1; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.xp-entry button:hover { box-shadow:inset 0 0 0 1px #76938a; }
+.xp-entry button:disabled,.xp-category-options button:disabled { opacity:.6; }
+.xp-entry button { min-width:0; line-height:1.3; }
+.xp-search,.xp-search > div,.xp-search button,.xp-categorize { display:flex; align-items:center; gap:8px; }
+.xp-search { margin-bottom:12px; }
+.xp-search > div { background:#fffefa; border:1px solid #bbc6c0; padding-left:12px; border-radius:11px; flex:1; min-width:0; }
+.xp-search > div:focus-within { outline:2px solid #bc5933; }
+.xp-search input[type=search] { width:100%; min-height:44px; border:0; outline:0; background:transparent; font-size:1rem; appearance:none; }
+.xp-search input::-webkit-search-cancel-button { display:none; }
+.xp-search svg,.xp-categorize svg { width:17px; height:17px; }
+.xp-search button { min-height:44px; min-width:44px; justify-content:center; }
+.xp-search > button { border-radius:10px; padding:0 12px; background:#e6ebe5; font-size:.84rem; font-weight:600; }
+.xp-search > button[aria-pressed=true] { background:#143b3a; color:white; }
+.xp-categorize { position:relative; z-index:1; min-height:44px; color:#8d431e; font-weight:600; font-size:.78rem; gap:5px; }
+.xp-categorize:hover { text-decoration:underline; }
+.xp-category-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.xp-category-options button { min-height:48px; display:flex; align-items:center; gap:9px; text-align:left; overflow-wrap:anywhere; padding:9px 12px; font-size:.9rem; font-weight:600; background:#edf0ea; border-radius:10px; }
+.xp-category-options button > span:first-child { width:10px; height:10px; flex:none; border-radius:50%; }
+.xp-category-options button:is(:hover,[aria-busy=true]) { background:#dbe9e2; }
+.xp-filter { margin-bottom:8px; }
 .xp-filter > div { display:flex; flex-wrap:wrap; gap:3px; }
 .xp-filter button { background:transparent; color:var(--quiet); }
 .xp-filter > button { border:1px solid #bbc6c0; }
@@ -262,9 +282,87 @@
   .xp .mobile-entity-card:not(.xp-accounts > section) > p:last-child { text-align:left; }
 }
 @media (max-width:359px) {
-  .xp-content { padding-inline:12px; }
+  .xp-content { padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
   .xp .xp-tabs :is(a,button) { font-size:.66rem; }
   .xp-flow dl { display:block; }
   .xp-flow dl > div { display:flex; justify-content:space-between; align-items:center; gap:8px; }
   .xp-flow dd { max-width:60%; text-align:right; }
+}
+
+/* Compact phone forms, short viewports and home-screen safe areas. */
+@media (max-width:1023px) {
+  .xp-main :is(button,input,select,a,summary,[tabindex]) { scroll-margin-block:12px calc(5rem + env(safe-area-inset-bottom)); }
+  .xp-shell[data-keyboard] .xp-tabs { display:none; }
+  .xp .xp-more > div { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+  .xp .xp-more a { padding:8px 10px; font-size:.84rem; gap:8px; min-height:48px; }
+  .xp .xp-more h2 { padding:12px 4px 0; }
+  .xp .xp-user button { min-width:44px; }
+  .xp .xp-tabs :is(a,button) { scroll-margin:0; }
+}
+@media (max-width:639px) {
+  .xp-heading,.xp-overview-title { margin-bottom:12px; gap:8px; }
+  .xp-heading h1 { line-height:1.22; }
+  .xp-heading p { margin-top:0; font-size:.84rem; }
+  .xp-heading .xp-actions:has(> div) { width:100%; }
+  .xp-actions > div > button { flex:1; padding-inline:8px; }
+  .xp-related { margin:-4px 0 8px; }
+  .xp .xp-categories > section { padding:5px 10px 5px 14px; }
+  .xp .xp-categories .xp-link { min-height:44px; }
+  .xp .xp-categories > section > div:first-of-type { gap:0 6px; }
+  .xp-settings,.xp-settings > div { gap:10px; }
+  .xp-settings section.bg-surface { padding:14px; }
+  .xp-settings dl { gap:8px; }
+  .xp .modal-header { padding-bottom:8px; }
+  .xp .modal-header .modal-handle { margin-bottom:6px; }
+  .xp .modal-header h2 { line-height:1.25; }
+  .xp .modal-scroll form.grid { row-gap:12px; }
+  .xp .modal-scroll label.grid { row-gap:5px; }
+  .xp .modal-actions { padding-top:9px; padding-bottom:calc(9px + env(safe-area-inset-bottom)); }
+  .xp .modal-actions > button { padding-inline:8px; }
+  .xp .modal-scroll .grid-cols-2:has(input[type=number]) { grid-template-columns:minmax(0, .8fr) minmax(0,1.2fr); }
+  .xp .modal-scroll .asset-tabs { gap:5px; }
+  .xp .modal-scroll .asset-tabs button { padding-inline:4px; }
+  .xp-search { gap:6px; }
+  .xp-search > div { padding-left:9px; gap:5px; }
+  .xp-search > button { font-size:.8rem; padding-inline:9px; gap:5px; }
+  .xp-filter > div { display:grid; width:100%; grid-template-columns:repeat(4,auto); }
+  .xp-filter > div button { padding-inline:4px; }
+  .xp-activity-tools .xp-filter { display:contents; }
+  .xp-activity-tools .xp-filter > button { position:relative; min-width:44px; font-size:.74rem; padding-inline:5px; }
+  .xp-filter-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .xp-search input::placeholder { font-size:.82rem; }
+  .xp-search input[type=search] { min-width:0; }
+  .xp-search > div > button { flex-shrink:0; }
+  .xp-activity-tools { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; margin-bottom:10px; }
+  .xp-activity-tools .xp-filter > div { grid-column:1/-1; }
+  .xp-activity-tools .xp-search { grid-column:1; grid-row:2; margin:0; }
+  .xp-activity-tools .xp-filter > button { grid-column:2; grid-row:2; }
+  .xp-search > div { min-height:44px; }
+  .xp-search > div > button { width:44px; }
+  .xp-search > div:has(button) > svg { display:none; }
+  .xp-applied { margin-bottom:6px; gap:4px; }
+  .xp-fields:not([hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .xp-fields > label { grid-column:1/-1; }
+  .xp-fields > button { grid-column:1/-1; }
+  .xp .xp-ledger .transaction-row { padding-block:9px; }
+  .xp .xp-ledger .transaction-row:has(.xp-categorize) { padding-block:7px; }
+  .xp .xp-ledger .transaction-row > div:first-of-type > div { align-items:center; }
+  .xp-expand + div { justify-content:flex-start; }
+  .xp-expand + div button { flex:auto; }
+  .xp .xp-entry button { font-size:.82rem; padding-block:7px; }
+  .xp.modal-layer[data-keyboard] .modal-handle { display:none; }
+  .xp.modal-layer[data-keyboard] .modal-header { padding-block:2px; }
+  .xp.modal-layer[data-keyboard] .modal-actions { padding-block:6px; }
+}
+@media (min-width:375px) and (max-width:639px) {
+  .xp .modal-scroll .grid-cols-2:has(input[type=date],input[inputmode=decimal]),.xp .modal-scroll .asset-tabs + div .grid-cols-2 { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .xp .modal-scroll .grid-cols-2 input,.xp-fields input[type=date] { padding-inline:8px; }
+  .xp-fields > label:nth-child(4),.xp-fields > label:nth-child(5) { grid-column:auto; }
+}
+@media (max-width:359px) {
+  .xp .xp-more a { padding-inline:6px; gap:4px; font-size:.79rem; }
+  .xp .xp-more a svg { width:16px; }
+  .xp .xp-entry button { font-size:.77rem; }
+  .xp-search > button > svg { display:none; }
+  .xp .xp-heading button { padding-inline:9px; }
 }

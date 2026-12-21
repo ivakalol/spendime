@@ -61,7 +61,15 @@ const fixtures = (req, res, next) => {
   if (url.pathname === '/api/liabilities') data = liabilities;
   if (url.pathname === '/api/recurring-rules') data = recurring;
   if (url.pathname === '/api/transactions') {
-    const rows=transactions.filter(tx=>(!url.searchParams.get('kind')||tx.kind===url.searchParams.get('kind'))&&(!url.searchParams.get('accountId')||[tx.sourceAccountId,tx.destinationAccountId].includes(url.searchParams.get('accountId')))&&(!url.searchParams.get('categoryId')||tx.categoryId===url.searchParams.get('categoryId')));
+    const { kind, accountId, categoryId, uncategorized, search, from, to } = Object.fromEntries(url.searchParams);
+    const rows = transactions.filter(tx =>
+      (!kind || tx.kind === kind) &&
+      (!accountId || [tx.sourceAccountId, tx.destinationAccountId].includes(accountId)) &&
+      (!categoryId || tx.categoryId === categoryId) &&
+      (uncategorized !== 'true' || (!tx.categoryId && !tx.voidedAt && !tx.isLending && !['transfer','reimbursement'].includes(tx.kind))) &&
+      (!search || tx.description.toLowerCase().includes(search.toLowerCase())) &&
+      (!from || Date.parse(tx.occurredAt) >= Date.parse(from)) &&
+      (!to || Date.parse(tx.occurredAt) < Date.parse(to)));
     res.end(JSON.stringify({ data: rows, meta: { limit: 25, offset: 0, total: rows.length } }));return;
   }
   if (url.pathname === '/api/dashboard') {

@@ -1,4 +1,4 @@
-import { useInterface } from '../experimental/Interface';
+import { useInterface } from '../newInterface/Interface';
 import { ArrowLeft, CalendarDays, ChevronRight, Link2, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -18,7 +18,7 @@ function spendingCategory({ categoryName, isSystem }: EventCategory | EventEntry
 }
 
 export default function EventsPage() {
-  const { experimental } = useInterface();
+  const { isNew } = useInterface();
   const { t } = useLanguage();
   const events = useEvents();
   const me = useMe();
@@ -36,14 +36,14 @@ export default function EventsPage() {
       action={event ? <Button variant="secondary" onClick={() => setEditing(true)}>Rename event</Button> :
         <Button onClick={() => setEditing(true)}><Plus className="size-4" />{t('New event')}</Button>}
     />
-    {experimental && !event && <div className="xp-related"><Link to="/app/projects">{t('Plan a budget in Projects')} →</Link></div>}
+    {isNew && !event && <div className="xp-related"><Link to="/app/projects">{t('Plan a budget in Projects')} →</Link></div>}
     {events.isPending ? <LoadingState /> : events.isError ? <ErrorState error={events.error} retry={events.refetch} /> :
       event ? <EventDetails key={event.id} id={event.id} timezone={me.data?.timezone ?? 'UTC'} /> :
       eventId ? <EmptyState icon={<CalendarDays />} title="Event unavailable" description="Choose an event from your list."
         action={<Button variant="secondary" onClick={() => setParams({})}>All events</Button>} /> :
       events.data.length === 0 ? <EmptyState icon={<CalendarDays />} title="No events yet"
         description="Create an event, then link the expenses you want to see together." /> :
-      <ul className={experimental ? 'xp-events' : 'grid gap-3 md:grid-cols-2'}>
+      <ul className={isNew ? 'xp-events' : 'grid gap-3 md:grid-cols-2'}>
         {events.data.map(item => <li key={item.id}>
           <Link to={`?event=${item.id}`} className="flex min-h-16 items-center gap-3 rounded-[1.4rem] border border-brand/10 bg-surface px-4 py-3 text-brand shadow-soft hover:bg-brand/[.04] focus-visible:ring-2 focus-visible:ring-accent">
             <CalendarDays className="size-5 shrink-0" aria-hidden="true" />

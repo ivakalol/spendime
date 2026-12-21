@@ -1,4 +1,4 @@
-import { useInterface } from '../experimental/Interface';
+import { useInterface } from '../newInterface/Interface';
 import { PanelsTopLeft } from 'lucide-react';
 import { CalendarDays, Check, Globe2, Save, ShieldCheck, UserRound } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
@@ -12,7 +12,7 @@ import { useLanguage, type Language } from '../i18n';
 import { browserTimezone, todayInTimezone } from '../utils/dateTime';
 
 export default function SettingsPage() {
-  const { experimental, choose, temporary } = useInterface();
+  const { isNew, choose, temporary } = useInterface();
   const me = useMe(), save = useSavePreferences();
   const { language, setLanguage, t } = useLanguage();
   const [currency, setCurrency] = useState('EUR');
@@ -42,7 +42,7 @@ export default function SettingsPage() {
     customMonthEnabled !== (me.data?.customMonthEnabled ?? false) || monthStartDay !== (me.data?.monthStartDay ?? 1);
   return <>
     <PageHeader eyebrow="Preferences" title="Settings" description="Make Spendime work for the way you manage your money." />
-    <div className={experimental ? 'xp-settings' : 'grid items-start gap-4 sm:gap-5 xl:grid-cols-2'}>
+    <div className={isNew ? 'xp-settings' : 'grid items-start gap-4 sm:gap-5 xl:grid-cols-2'}>
       <Card>
         <h2 className="flex items-center gap-2 font-bold"><CalendarDays className="size-5 text-accent" />{t('Money & dates')}</h2>
         <form className="mt-5 grid gap-5" onSubmit={event => {
@@ -102,8 +102,8 @@ export default function SettingsPage() {
           <fieldset>
             <legend className="sr-only">{t('Interface')}</legend>
             <div className="flex flex-wrap gap-1 rounded-2xl bg-brand/[.06] p-1">
-              {(['classic','experimental'] as const).map(mode => {
-                const selected = experimental === (mode === 'experimental');
+              {(['new','old'] as const).map(mode => {
+                const selected = isNew === (mode === 'new');
                 return <label key={mode} className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl px-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-accent ${selected ? 'bg-brand text-white' : 'text-brand'}`}>
                   <input className="sr-only" type="radio" name="interface" value={mode} checked={selected} onChange={event => {
                     const radio = event.currentTarget;
@@ -111,7 +111,7 @@ export default function SettingsPage() {
                     // The device section moves above the form on compact screens.
                     window.requestAnimationFrame?.(() => radio.closest('fieldset')?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' }));
                   }} />
-                  {mode === 'classic' ? t('Classic') : t('Experimental')}
+                  {mode === 'new' ? t('New') : t('Old')}
                 </label>;
               })}
             </div>

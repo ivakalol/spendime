@@ -47,6 +47,7 @@ export interface TransactionFilters {
   categoryId: string | undefined;
   kind: string | undefined;
   search?: string | undefined;
+  uncategorized?: boolean;
   lending?: boolean | undefined;
   currency?: string | undefined;
   spendingLinkable?: boolean | undefined;
@@ -73,6 +74,11 @@ export async function listTransactions(client: pg.PoolClient, filters: Transacti
     );
   }
   if (filters.categoryId) add('t.effective_category_id = ?::uuid', filters.categoryId);
+  // Mirror canAssignCategory before counting and paginating, including the voided override.
+  if (filters.uncategorized) {
+    conditions.push(`t.effective_category_id IS NULL AND t.voided_at IS NULL
+      AND NOT t.is_lending AND t.kind NOT IN ('transfer', 'reimbursement')`);
+  }
   if (filters.lending) conditions.push('t.is_lending');
   if (filters.currency) add('t.currency = ?', filters.currency);
   if (filters.spendingLinkable) {

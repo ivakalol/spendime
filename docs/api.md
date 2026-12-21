@@ -76,6 +76,7 @@ List query parameters:
 - `limit` (default 50, maximum 100) and `offset` (maximum 100000)
 - `from` inclusive and `to` exclusive, both ISO timestamps with offsets
 - `accountId`, `categoryId`, `assetId`, `liabilityId`
+- `uncategorized=true` returns active entries with no effective category that accept category assignment. Transfers, reimbursements, money lent and reversed entries are excluded. This combines with search, account, date and kind filters before pagination.
 - `kind`
 - `includeVoided=true|false`
 - `sort=occurredAt|amount|createdAt`

@@ -6,6 +6,19 @@ production, so the API and PWA remain same-origin and cookie authentication
 works in Safari, installed iOS mode, and desktop browsers without exposing a
 token to JavaScript.
 
+## Interface preference
+
+Signed-in users start in **New**. Settings → Interface switches immediately between
+New and Old on the current device. The client stores only an explicit selection
+under `spendime.interface.<userId>` in local storage. Previous `classic` and
+`experimental` preferences open Old and New respectively. If storage is blocked,
+the choice lasts for the current session and Settings shows a warning.
+
+Both modes use the same routes, query cache, authenticated API and ledger.
+The New shell and its scoped styles live in `src/client/newInterface`. In New,
+Activity can filter uncategorized entries alongside search, dates and account.
+The row action and multi-select both use the same category assignment endpoint.
+
 ## Local development
 
 Start the API and Vite dev server in two terminals:

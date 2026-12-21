@@ -185,3 +185,35 @@ it('groups existing and new expenses with exact category and currency totals, wi
   await owner.get(`/api/events/${secondEvent}`).expect(200).expect(({ body }) =>
     expect(body.data.totals).toMatchObject([{ currency: 'EUR', spent: '150.0000', refundTotal: '30.0000' }]));
 });
+
+it('filters assignable uncategorized rows before pagination and removes assigned entries', async () => {
+  const account = async (name: string) => (await owner.post('/api/accounts')
+    .send({ name, kind:'cash', currency:'EUR', openingBalance:'1000' }).expect(201)).body.data.id as string;
+  const wallet = await account('Unassigned cash');
+  const reserve = await account('Other cash');
+  const categoryId = (await owner.post('/api/categories').send({ name:'Market', kind:'expense' }).expect(201)).body.data.id;
+  const create = async (overrides: Record<string, unknown> = {}) => (await owner.post('/api/transactions').send({
+    currency:'EUR', amount:'10', kind:'expense', occurredAt:'2026-10-03T12:00:00Z',
+    description:'Market stall', sourceAccountId:wallet, ...overrides,
+  }).expect(201)).body.data.id as string;
+  const expense = await create();
+  const incoming = {sourceAccountId:null, destinationAccountId:wallet};
+  const income = await create({...incoming, kind:'income', occurredAt:'2026-10-04T12:00:00Z'});
+  await create({...incoming, kind:'reimbursement', amount:'1', originalTransactionId:expense});
+  await create({kind:'transfer', destinationAccountId:reserve});
+  await create({isLending:true, loanBorrower:'Sam'});
+  await create({categoryId});
+  await create({sourceAccountId:reserve});
+  await create({description:'Bus'});
+  await create({occurredAt:'2026-11-02T12:00:00Z'});
+  await owner.delete('/api/transactions/' + await create()).expect(204);
+
+  const filters = {accountId:wallet, uncategorized:true, includeVoided:true, search:'market',
+    from:'2026-10-01T00:00:00Z', to:'2026-11-01T00:00:00Z', limit:1, sort:'occurredAt', direction:'desc'};
+  const list = async (offset = 0) => (await owner.get('/api/transactions').query({...filters,offset}).expect(200)).body;
+  expect(await list()).toMatchObject({meta:{total:2}, data:[{id:income}]});
+  expect(await list(1)).toMatchObject({meta:{total:2}, data:[{id:expense}]});
+  expect((await other.get('/api/transactions').query(filters).expect(200)).body.data).toEqual([]);
+  await owner.post('/api/transactions/bulk-assign').send({action:'category', transactionIds:[expense], categoryId}).expect(204);
+  expect(await list()).toMatchObject({meta:{total:1}, data:[{id:income}]});
+});
