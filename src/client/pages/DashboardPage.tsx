@@ -97,7 +97,7 @@ export default function DashboardPage() {
   const dates = <div className="mt-2 flex min-h-11 items-center justify-center gap-2">
         {period!=='total'&&<Button variant="ghost" className="size-11 shrink-0 px-0" aria-label={t('Previous period')} onClick={()=>setStepsBack(value=>value+1)}><ChevronLeft className="size-5"/></Button>}
         <span aria-live="polite" className="min-w-0 flex-1 text-center text-sm font-semibold text-ink">{activeLabel}</span>
-        {period!=='total'&&<Button variant="ghost" className="size-11 shrink-0 px-0" aria-label={t('Next period')} disabled={stepsBack===0} onClick={()=>setStepsBack(value=>Math.max(0,value-1))}><ChevronRight className="size-5"/></Button>}
+        {period!=='total'&&<Button variant="ghost" className="size-11 shrink-0 px-0" aria-label={t('Next period')} disabled={period!=='month' && stepsBack===0} onClick={()=>setStepsBack(value=>value-1)}><ChevronRight className="size-5"/></Button>}
       </div>;
   const allocation = data.allocatedIncome?.map(row => (
     <Card key={row.currency} className="mb-4">

@@ -81,3 +81,24 @@ it('requests server-calculated budget cycles and keeps other views unchanged',()
   fireEvent.click(screen.getByRole('button',{name:'Week',exact:true}));
   expect(useDashboard).toHaveBeenLastCalledWith('custom',undefined,...Object.values(dashboardWindow('week',0,today)),true);
 });
+
+it.each([false, true])('opens future months with a custom budget month enabled=%s', customMonthEnabled => {
+  profile.customMonthEnabled = customMonthEnabled;
+  profile.monthStartDay = 3;
+  const today = todayInTimezone('UTC');
+  open();
+  fireEvent.click(screen.getByRole('button', { name: 'Month', exact: true }));
+
+  for (const stepsBack of [-1, -2, -3]) {
+    fireEvent.click(screen.getByRole('button', { name: 'Next period' }));
+    const { from, to } = dashboardWindow('month', stepsBack, today, customMonthEnabled ? 3 : undefined);
+    expect(from > today).toBe(true);
+    expect(useDashboard).toHaveBeenLastCalledWith(
+      customMonthEnabled ? 'monthly' : 'custom', customMonthEnabled ? from : undefined, from, to, true,
+    );
+  }
+
+  fireEvent.click(screen.getByRole('button', { name: 'Day', exact: true }));
+  expect(useDashboard).toHaveBeenLastCalledWith('custom', undefined, today, today, true);
+  expect(screen.getByRole('button', { name: 'Next period' }).hasAttribute('disabled')).toBe(true);
+});
