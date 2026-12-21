@@ -5,10 +5,15 @@ import { translateDatabaseError } from '../../db/errors.js';
 import { ApiError } from '../../errors.js';
 import { requireAuthentication } from '../../middleware/authenticate.js';
 import { inUserTransaction, pickFields, requireRow } from '../../routes/helpers.js';
-import { booleanQuerySchema, currencySchema, dateSchema, positiveMoneySchema, uuidSchema } from '../../validation/common.js';
+import { booleanQuerySchema, currencySchema, dateSchema, positiveMoneySchema, timestampSchema, uuidSchema } from '../../validation/common.js';
+import { payOccurrence } from './occurrence.js';
 import { createRule, disableRule, getRule, listRules, updateRule, type RecurringWrite } from './repository.js';
 
 const nullableId = uuidSchema.nullable().optional().default(null);
+const paymentSchema = z.union([
+  z.object({ transactionId: uuidSchema }).strict(),
+  z.object({ sourceAccountId: uuidSchema, occurredAt: timestampSchema }).strict(),
+]);
 export const ruleSchema = z.object({
   name:z.string().trim().min(1).max(120),
   kind:z.enum(['expense','income','transfer','asset_purchase','asset_sale','liability_drawdown','liability_payment','adjustment']),
@@ -75,6 +80,35 @@ export function createRecurringRulesRouter(pool:pg.Pool):Router{
     const id=uuidSchema.parse(request.params.id);
     const data=await inUserTransaction(pool,request,async client=>requireRow(await getRule(client,id)));
     response.json({data});
+  });
+  router.get('/:id/payment-candidates', async (request, response) => {
+    const id = uuidSchema.parse(request.params.id);
+    const search = z.string().trim().max(120).optional().parse(request.query.search) ?? '';
+    const data = await inUserTransaction(pool, request, async client => {
+      const rule = requireRow(await getRule(client, id));
+      return (await client.query(`
+        SELECT t.id, COALESCE(t.description,t.merchant,c.name,'Expense') AS name,
+          t.occurred_at AS "occurredAt", a.name AS "accountName"
+        FROM transactions t
+        JOIN accounts a ON a.id=t.source_account_id
+        LEFT JOIN categories c ON c.id=t.category_id
+        WHERE t.kind='expense' AND NOT t.is_lending AND t.voided_at IS NULL
+          AND t.method='standard' AND t.recurring_rule_id IS NULL AND t.amount=$1 AND t.currency=$2
+          AND strpos(lower(concat_ws(' ',t.description,t.merchant,c.name,a.name)),lower($3)) > 0
+        ORDER BY t.occurred_at DESC,t.id DESC LIMIT 100
+      `, [rule.amount, rule.currency, search])).rows;
+    });
+    response.json({data});
+  });
+  router.post('/:id/occurrences/:dueOn/payment', async (request, response) => {
+    const id = uuidSchema.parse(request.params.id);
+    const dueOn = dateSchema.parse(request.params.dueOn);
+    const payment = paymentSchema.parse(request.body);
+    try {
+      const data = await inUserTransaction(pool, request, (client, userId) =>
+        payOccurrence(client, userId, id, dueOn, payment));
+      response.json({data});
+    } catch (error) { translateDatabaseError(error); }
   });
   router.post('/',async(request,response)=>{
     const input=ruleSchema.parse(request.body) as RecurringWrite;

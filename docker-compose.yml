@@ -42,6 +42,7 @@ services:
       - ./database/init/015_project_budgets.sql:/docker-entrypoint-initdb.d/015_project_budgets.sql:ro
       - ./database/init/016_events.sql:/docker-entrypoint-initdb.d/016_events.sql:ro
       - ./database/init/017_spread_income.sql:/docker-entrypoint-initdb.d/017_spread_income.sql:ro
+      - ./database/init/018_recurring_payment_occurrences.sql:/docker-entrypoint-initdb.d/018_recurring_payment_occurrences.sql:ro
     ports:
       - "${POSTGRES_BIND_ADDRESS:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432"
     healthcheck:

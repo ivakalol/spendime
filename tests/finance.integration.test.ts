@@ -555,6 +555,46 @@ describe('financial CRUD and analytics with PostgreSQL RLS', () => {
     }
   });
 
+  it('settles scheduled dates once using existing or newly recorded expenses', async () => {
+    const { id } = (await agentA.post('/api/recurring-rules').send({
+      name: 'Rent payment', kind: 'expense', sourceAccountId: cashId, categoryId,
+      currency: 'EUR', amount: '251', intervalCount: 1, intervalUnit: 'month',
+      startsOn: '2035-02-05', nextDueOn: '2035-02-05', endsOn: '2035-03-05',
+    }).expect(201)).body.data;
+    const { id: transactionId } = (await agentA.post('/api/transactions').send({
+      kind: 'expense', sourceAccountId: cashId, categoryId, currency: 'EUR',
+      amount: '251', occurredAt: '2035-02-09T12:00:00Z', description: 'Rent February',
+    }).expect(201)).body.data;
+    const path = '/api/recurring-rules/' + id;
+    const feb = path + '/occurrences/2035-02-05/payment';
+    const march = path + '/occurrences/2035-03-05/payment';
+    const candidates = await agentA.get(path + '/payment-candidates?search=Rent').expect(200);
+    expect(candidates.body.data).toEqual([expect.objectContaining({id: transactionId})]);
+    await agentB.post(feb).send({transactionId}).expect(404);
+    const miss = path + '/occurrences/2035-02-06/payment';
+    await agentA.post(miss).send({transactionId}).expect(409);
+    expect((await agentA.post(feb).send({transactionId}).expect(200)).body.data.id).toBe(transactionId);
+    await agentA.post(march).send({transactionId}).expect(409);
+
+    const input = {sourceAccountId: cashId, occurredAt: '2035-03-11T12:00:00Z'};
+    const [first, retry] = await Promise.all([
+      agentA.post(march).send(input).expect(200),
+      agentA.post(march).send(input).expect(200),
+    ]);
+    expect(first.body.data.id).toBe(retry.body.data.id);
+    for (const [month, paymentDate] of [['02','09'],['03','11']]) {
+      const { data } = (await agentA.get('/api/dashboard?timeframe=this-month&anchor=2035-'+month+'-15').expect(200)).body;
+      expect(data.plannedExpenses.filter((expense: {id:string}) => expense.id === id)).toEqual([]);
+      expect(Number(data.cashFlow[0].actualSpending)).toBe(251);
+      expect(new Date(data.recentTransactions[0].occurredAt).toISOString().slice(0,10)).toBe('2035-'+month+'-'+paymentDate);
+    }
+
+    await agentA.delete('/api/transactions/' + first.body.data.id).expect(204);
+    const { data } = (await agentA.get('/api/dashboard?timeframe=this-month&anchor=2035-03-15').expect(200)).body;
+    expect(data.plannedExpenses.filter((expense: {id:string}) => expense.id === id))
+      .toEqual([expect.objectContaining({id, dueOn:'2035-03-05'})]);
+  });
+
   it('clamps short months, preserves cents and includes ordinary income once', async () => {
     const receipt = { kind: 'income', destinationAccountId: bankId, amount: '100.00',
       currency: 'EUR', occurredAt: '2033-01-31T12:00:00Z' };

@@ -9,6 +9,8 @@ import { CurrencySelect } from '../components/CurrencySelect';
 import { SpendingDonut, SpendingTrend } from '../components/SpendingCharts';
 import { QuickAdd } from '../features/QuickAdd';
 import { AccountDialog } from './AccountsPage';
+import { PlannedPayment } from '../features/PlannedPayment';
+import type { PlannedExpense } from '../api/types';
 import { spendingChange } from '../utils/analytics';
 import { addCalendarDays, todayInTimezone, toZonedLocalInput } from '../utils/dateTime';
 import { formatMoney } from '../utils/money';
@@ -74,6 +76,7 @@ export default function DashboardPage() {
   useEffect(()=>{try { localStorage.setItem(periodStorageKey,period); } catch {}},[period]);
   const [adding,setAdding] = useState(false);
   const [account,setAccount] = useState(false);
+  const [paying, setPaying] = useState<PlannedExpense | null>(null);
   const dashboard=useDashboard(customMonth?'monthly':'custom',customMonth?range.from:undefined,range.from,range.to,Boolean(me.data) && (period!=='total'||earliest.isSuccess));
   useEffect(()=>{
     const scroller=periodScroller.current;
@@ -111,9 +114,12 @@ export default function DashboardPage() {
       <Link to="/app/recurring" className="text-sm font-semibold underline">{t('Regular payments')}</Link>
     </div>
     <ul className="mt-2 space-y-2">
-      {data.plannedExpenses?.map(expense => <li key={expense.id + expense.dueOn} className="flex justify-between gap-3">
+      {data.plannedExpenses?.map(expense => <li key={expense.id + expense.dueOn} className="flex flex-wrap items-center justify-between gap-3">
         <span>{expense.name} <small className="text-muted">{formatDate(expense.dueOn, language)}</small></span>
-        <strong className="money-value">{formatMoney(expense.amount, expense.currency)}</strong>
+        <div className="flex flex-wrap items-center gap-2">
+          <strong className="money-value">{formatMoney(expense.amount, expense.currency)}</strong>
+          <Button type="button" variant="secondary" onClick={() => setPaying(expense)}>{t('Mark as paid')}</Button>
+        </div>
       </li>)}
     </ul>
   </Card>;
@@ -141,6 +147,7 @@ export default function DashboardPage() {
     <Card><div className="flex min-h-11 items-center justify-between gap-3"><h2 className="font-bold">{t("Recent activity")}</h2><Link className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold underline" to="/app/transactions">{t("View all")}</Link></div><p className="text-xs text-muted">{t("All currencies · selected period")}</p>{data.recentTransactions.length ? <ul className="dashboard-activity mt-1 divide-y divide-brand/10 sm:mt-3">{data.recentTransactions.map(row=><li key={row.id} className="flex min-h-14 items-center justify-between gap-3 py-2 sm:min-h-16 sm:py-3"><span className="min-w-0"><span className="block break-words font-semibold">{row.title}</span><span className="text-xs capitalize text-muted">{t(row.kind.replaceAll('_',' '))} · {row.currency}</span></span><strong data-long-value={formatMoney(row.amount,row.currency).length > 12 || undefined} className="money-value shrink-0 text-sm">{formatMoney(row.amount,row.currency)}</strong></li>)}</ul> : <div className="py-6"><p className="mb-3 text-sm text-muted">{t("No transactions in this period. Record your first expense to see where your money goes.")}</p><Button variant="secondary" onClick={()=>setAdding(true)}>{t("Add transaction")}</Button></div>}</Card></div>
     </>}
     <details className="mt-3 rounded-2xl border border-brand/10 bg-surface p-4 sm:mt-5 sm:p-5"><summary className="cursor-pointer font-semibold">{t("Assets, debts & other money movements · ")}{currency}</summary><div className="mobile-pair-grid mt-4 grid gap-3 text-sm sm:grid-cols-2"><p>{t("Things you own: ")}<strong>{formatMoney(data.assetSummary.find(row=>row.currency===currency)?.currentValue,currency)}</strong> <Link to="/app/assets" className="underline">{t("View assets")}</Link></p><p>{t("Money you owe: ")}<strong>{formatMoney(data.liabilitySummary.find(row=>row.currency===currency)?.outstandingBalance,currency)}</strong> <Link to="/app/liabilities" className="underline">{t("View debts")}</Link></p><p>{t("Asset purchases: ")}{formatMoney(cash?.assetPurchases,currency)}</p><p>{t("Asset sale proceeds: ")}{formatMoney(cash?.assetSaleProceeds,currency)}</p><p>{t("Loan repayments: ")}{formatMoney(cash?.liabilityPayments,currency)}</p><p>{t("Borrowed: ")}{formatMoney(cash?.liabilityDrawdowns,currency)}</p><p>{t("Cost spread over use days: ")}{formatMoney(data.utilityImpact.find(row=>row.currency===currency)?.utilityAdjustedCost,currency)}</p></div></details>
+    {paying && <PlannedPayment expense={paying} timezone={data.bounds.timezone} onClose={() => setPaying(null)} />}
     {adding&&<QuickAdd open onClose={()=>setAdding(false)}/>}<AccountDialog value={null} open={account} onClose={()=>setAccount(false)}/>
   </>;
 }

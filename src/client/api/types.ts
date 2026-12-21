@@ -113,7 +113,7 @@ export interface DashboardData {
   moneyLent?: Array<{currency:string;outstandingAmount:string;peoplePayments:number}>;
   timeframe: string;
   comparisonBounds: {startLocal: string; endLocalExclusive: string};
-  plannedExpenses?: Array<{id:string; name:string; dueOn:string; currency:string; amount:string}>;
+  plannedExpenses?: PlannedExpense[];
   allocatedIncome?: Array<{currency:string; amount:string}>;
   previousCashFlow: Array<{currency:string; actualSpending:string; actualIncome:string}>;
   balanceTotals: Array<{currency:string; balance:string}>;
@@ -143,4 +143,12 @@ export type TransactionCreateInput = TransactionInput & { eventId?: string };
 export type TransactionUpdateInput = TransactionInput & { paymentSchedule?: PaymentScheduleInput };
 export interface AssetInput { name: string; classification: Asset['classification']; currency: string; acquisitionDate: string; initialContribution: string; currentValue: string; depreciation: Asset['depreciation']; usefulLifeDays: number | null; residualValue: string | null; notes: string | null }
 export interface LiabilityInput { name: string; lender: string | null; currency: string; originalPrincipal: string; outstandingBalance: string; annualInterestRate: string; openedOn: string; dueOn: string | null; status: Liability['status']; notes: string | null }
+export interface PlannedExpense {
+  id: string;
+  name: string;
+  dueOn: string;
+  currency: string;
+  amount: string;
+  sourceAccountId: string;
+}
 export interface RecurringInput { name: string; kind: TransactionKind; sourceAccountId: string | null; destinationAccountId: string | null; categoryId: string | null; assetId: string | null; liabilityId: string | null; amount: string; currency: string; intervalCount: number; intervalUnit: RecurringRule['intervalUnit']; startsOn: string; nextDueOn: string; endsOn: string | null; description: string | null; isActive: boolean }

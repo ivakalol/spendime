@@ -135,7 +135,11 @@ export async function updateTransaction(
        method = $2, source_account_id = $3, destination_account_id = $4,
        category_id = $5, asset_id = $6, liability_id = $7, recurring_rule_id = $8,
        amount = $9, currency = $10, occurred_at = $11, description = $12,
-       merchant = $13, amortization_start = $14, amortization_end = $15, kind = $16, original_transaction_id = $17, reimbursement_allocations = $18, is_lending = $19, loan_borrower = $20, loan_due_on = $21, income_months = $22
+       merchant = $13, amortization_start = $14, amortization_end = $15, kind = $16, original_transaction_id = $17, reimbursement_allocations = $18, is_lending = $19, loan_borrower = $20, loan_due_on = $21, income_months = $22,
+       recurring_due_on = CASE
+         WHEN recurring_rule_id = $8::uuid AND $16::transaction_kind = 'expense' AND NOT $19::boolean
+         THEN recurring_due_on
+       END
      WHERE id = $1 AND voided_at IS NULL RETURNING id`,
     [
       id, input.method, input.sourceAccountId, input.destinationAccountId,

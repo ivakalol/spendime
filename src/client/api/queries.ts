@@ -94,5 +94,15 @@ export const useCancelLiability = () => useDomainMutation<string, void>((id) => 
 export const useCreateRecurring = () => useDomainMutation<RecurringInput, RecurringRule>('/api/recurring-rules', 'POST', [keys.recurring, keys.dashboard]);
 export const useUpdateRecurring = (id: string) => useDomainMutation<RecurringInput, RecurringRule>(`/api/recurring-rules/${id}`, 'PATCH', [keys.recurring, keys.dashboard]);
 export const useDisableRecurring = () => useDomainMutation<string, void>((id) => `/api/recurring-rules/${id}`, 'DELETE', [keys.recurring, keys.dashboard]);
+export const usePaymentCandidates = (id: string, search: string, enabled: boolean) => useQuery({
+  queryKey: [...keys.transactions, 'recurring-payment-candidates', id, search],
+  queryFn: () => getData<Array<{id:string;name:string;occurredAt:string;accountName:string}>>(
+    `/api/recurring-rules/${id}/payment-candidates?${new URLSearchParams({search})}`,
+  ),
+  enabled,
+});
+export const usePayOccurrence = (id: string, dueOn: string) => useDomainMutation<
+  {transactionId:string} | {sourceAccountId:string;occurredAt:string}, {id:string}
+>(`/api/recurring-rules/${id}/occurrences/${dueOn}/payment`, 'POST', [keys.transactions, keys.accounts, keys.dashboard]);
 
 export const useSavePreferences = () => useDomainMutation<{baseCurrency?: string; timezone?: string; completeOnboarding?: true; customMonthEnabled?: boolean; monthStartDay?: number}, {saved: boolean}>('/api/auth/preferences', 'PATCH', [keys.me, keys.dashboard]);

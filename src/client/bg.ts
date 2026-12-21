@@ -1,6 +1,13 @@
 // English message keys and their Bulgarian interface labels. User-entered content is never translated.
 export const bulgarianMessages: Readonly<Record<string, string>> = {
   "Planned expenses": "Планирани разходи",
+  "Mark as paid": "Отбележи като платен",
+  "Payment": "Плащане",
+  "Link existing expense": "Свържи съществуващ разход",
+  "Record new expense": "Запиши нов разход",
+  "Choose an expense with the same amount and currency.": "Избери разход със същата сума и валута.",
+  "No matching expenses found.": "Няма съвпадащи разходи.",
+  "Actual payment date & time": "Реални дата и час на плащане",
   "Ends": "Крайна дата",
   "Spread income": "Разпредели дохода",
   "Months": "Месеци",
