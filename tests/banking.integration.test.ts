@@ -207,6 +207,30 @@ describe('banking sandbox lifecycle and financial integrity',()=>{
     await a.post(`/api/banking/connections/${connectionId}/sync`).set('Origin',origin).expect(200);
   });
 
+  it('corrects both ledger directions in place and preserves the bank link on resync', async () => {
+    const bankRow = () => withUserTransaction(pool, userA, async client => (await client.query(
+      "SELECT direction, ledger_transaction_id FROM bank_transactions WHERE entry_reference='pending-1'",
+    )).rows);
+    const [original] = await bankRow();
+    const path = '/api/transactions/' + original.ledger_transaction_id;
+    const balance = async () => Number((await a.get('/api/accounts/' + eurAccount).expect(200)).body.data.currentBalance);
+    const before = await balance();
+    await b.patch(path + '/bank-direction').send({direction:'credit'}).expect(409);
+    await a.patch(path + '/bank-direction').send({direction:'credit'}).expect(200);
+    await a.patch(path + '/bank-direction').send({direction:'credit'}).expect(200);
+    expect(await balance()).toBe(before + 14);
+    await syncConnection(pool,bank,secrets,userA,connectionId,true);
+    expect(await bankRow()).toEqual([original]);
+    expect((await a.get(path).expect(200)).body.data).toMatchObject({
+      kind:'income', sourceAccountId:null, destinationAccountId:eurAccount, bankSynced:true,
+    });
+    await a.patch(path + '/bank-direction').send({direction:'debit'}).expect(200);
+    expect(await balance()).toBe(before);
+    expect((await a.get(path).expect(200)).body.data).toMatchObject({
+      kind:'expense', sourceAccountId:eurAccount, destinationAccountId:null, bankSynced:true,
+    });
+  });
+
   it('incrementally books pending entries once and preserves a corrected category',async()=>{
     const pendingBefore=await withUserTransaction(pool,userA,async(client)=>(await client.query(`SELECT id,ledger_transaction_id FROM bank_transactions WHERE entry_reference='pending-1'`)).rows[0]);
     bank.entries.set('A-eur',[tx('expense-1','debit','20.00','EUR','Shop'),tx('pending-1','debit','7.00','EUR','Taxi'),tx('refund-1','credit','5.00','EUR','Shop')]);

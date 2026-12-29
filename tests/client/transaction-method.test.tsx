@@ -26,6 +26,18 @@ async function save(fetchMock: ReturnType<typeof setup>) {
   return JSON.parse(String(patches[0]?.[1]?.body));
 }
 describe('editing expense treatment', () => {
+  it('lets the user confirm a bank credit correction from the editor', async () => {
+    const fetchMock = setup({kind:'income',sourceAccountId:null,destinationAccountId:'a'});
+    await userEvent.click(screen.getByRole('button', {name:'Change bank direction'}));
+    expect(screen.getByText('+€20.00 → −€20.00')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', {name:'Change to debit (expense)'}));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      '/api/transactions/t/bank-direction',
+      expect.objectContaining({method:'PATCH', body:JSON.stringify({direction:'debit'})}),
+    ));
+  });
+
   it('marks an existing bank payment as money lent, keeping its account and amount', async () => {
     const fetchMock = setup({categoryId:'food'});
     await userEvent.selectOptions(screen.getByLabelText('Expense type'),'lending');

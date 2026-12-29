@@ -16,6 +16,7 @@ import { createTransaction, editTransaction, setTransactionsCategory } from './s
 import { ruleSchema, validateReferences as validateRuleReferences } from '../recurring/routes.js';
 import { createRule } from '../recurring/repository.js';
 import { setTransactionEvent, setTransactionsEvent } from '../events/repository.js';
+import { correctBankDirection } from './bankDirection.js';
 
 const paymentScheduleSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -172,6 +173,15 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
         ? setTransactionsEvent(client, userId, input.transactionIds, input.eventId)
         : setTransactionsCategory(client, input.transactionIds, input.categoryId));
       response.status(204).send();
+    } catch (error) { translateDatabaseError(error); }
+  });
+  router.patch('/:id/bank-direction', async (request, response) => {
+    const id = uuidSchema.parse(request.params.id);
+    const { direction } = z.object({ direction: z.enum(['credit','debit']) }).strict().parse(request.body);
+    try {
+      const data = await inUserTransaction(pool, request, async client =>
+        requireRow(await correctBankDirection(client, id, direction)));
+      response.json({data});
     } catch (error) { translateDatabaseError(error); }
   });
   router.patch('/:id', async (request, response) => {

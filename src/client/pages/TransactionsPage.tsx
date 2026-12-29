@@ -1,4 +1,5 @@
 import { SpreadIncome } from '../features/SpreadIncome';
+import { BankDirectionDialog } from '../features/BankDirectionDialog';
 import { useInterface } from '../newInterface/Interface';
 import { CategoryPicker } from '../newInterface/CategoryPicker';
 import { LendingFields } from '../features/LendingFields';
@@ -296,7 +297,9 @@ export function TransactionDialog({ linkedExpense, markReceived = false, transac
   const [when, setWhen] = useState('');
   const [invalidRepayment, setInvalidRepayment] = useState(true);
   const [schedule, setSchedule] = useState<PaymentScheduleInput | null>(null);
+  const [correctingDirection, setCorrectingDirection] = useState(false);
   useEffect(() => {
+    setCorrectingDirection(false);
     if (!transaction) return;
     setForm({
       incomeMonths: markReceived ? null : transaction.incomeMonths ?? null,
@@ -317,6 +320,8 @@ export function TransactionDialog({ linkedExpense, markReceived = false, transac
     update.reset();
   }, [transaction, timezone, linkedExpense, markReceived]);
   if (!transaction || !form) return null;
+  if (correctingDirection) return <BankDirectionDialog transaction={transaction}
+    onBack={() => setCorrectingDirection(false)} onClose={onClose} />;
 
   const hasSource = ['expense', 'transfer', 'asset_purchase', 'liability_payment'].includes(form.kind) ||
     (form.kind === 'adjustment' && transaction.sourceAccountId !== null);
@@ -359,6 +364,11 @@ export function TransactionDialog({ linkedExpense, markReceived = false, transac
   return <Modal open closeDisabled={update.isPending} title="Edit transaction" description="Account changes automatically reverse the old balance effect and apply it to the new account." onClose={onClose}>
     <form className="grid gap-4" onSubmit={submit}>
       <div className="flex items-center justify-between rounded-2xl bg-brand/[.06] px-3 py-2 text-sm"><span className="font-semibold capitalize">{t(form.isLending ? 'Money lent' : form.kind.replaceAll('_', ' '))}</span><Badge>{form.currency}</Badge></div>
+      {!markReceived && transaction.bankSynced && transaction.method === 'standard' &&
+        !transaction.isLending && !transaction.incomeMonths && ['income','expense'].includes(transaction.kind) &&
+        <Button type="button" variant="secondary" disabled={update.isPending} onClick={() => setCorrectingDirection(true)}>
+          {t('Change bank direction')}
+        </Button>}
       {['income', 'reimbursement'].includes(transaction.kind) && <Field label="Money received as"><Select value={form.kind} disabled={update.isPending} onChange={event => setForm({ ...form, incomeMonths: null, kind: event.target.value as 'income' | 'reimbursement', originalTransactionId: null, reimbursementAllocations: [], categoryId: null, method: 'standard', recurringRuleId: null, amortizationStart: null, amortizationEnd: null })}><option value="income">{t('Income')}</option><option value="reimbursement">{t('Someone paid me back')}</option></Select></Field>}
       {form.kind === 'reimbursement' && <p className="rounded-2xl bg-teal-50 p-3 text-sm text-teal-950">{t('Choose which expenses this received payment covers. No new bank movement is created.')}</p>}
       {transaction.kind === 'expense' && <Field label="Expense type"><Select value={form.isLending ? 'lending' : form.kind === 'transfer' ? 'transfer' : form.method} onChange={event => changeExpenseType(event.target.value)} disabled={update.isPending}>

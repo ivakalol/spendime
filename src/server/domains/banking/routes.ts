@@ -480,7 +480,9 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
     const id = uuidSchema.parse(request.params.id);
     const data = await inUserTransaction(pool,request,async (client,userId) => {
       const tx = (await client.query<{ merchant:string|null; direction:string; category_id:string|null }>(`
-        SELECT t.merchant,bt.direction,t.category_id FROM transactions t
+        SELECT t.merchant,
+          CASE t.kind WHEN 'expense' THEN 'debit' WHEN 'income' THEN 'credit' ELSE bt.direction END AS direction,
+          t.category_id FROM transactions t
         JOIN bank_transactions bt ON bt.ledger_transaction_id=t.id WHERE t.id=$1 AND t.category_locked=true
         AND t.category_id IS NOT NULL LIMIT 1`,[id])).rows[0];
       const key = merchantKey(tx?.merchant ?? null);

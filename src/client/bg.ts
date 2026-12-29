@@ -1,6 +1,11 @@
 // English message keys and their Bulgarian interface labels. User-entered content is never translated.
 export const bulgarianMessages: Readonly<Record<string, string>> = {
   "Planned expenses": "Планирани разходи",
+  "Change bank direction": "Промени посоката на банковата транзакция",
+  "This changes the recorded balance for this bank movement.": "Тази промяна коригира баланса за банковата транзакция.",
+  "Back to edit": "Назад към редакцията",
+  "Change to debit (expense)": "Промени на дебит (разход)",
+  "Change to credit (income)": "Промени на кредит (приход)",
   "Mark as paid": "Отбележи като платен",
   "Payment": "Плащане",
   "Link existing expense": "Свържи съществуващ разход",
