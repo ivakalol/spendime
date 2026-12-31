@@ -62,7 +62,9 @@ describe('banking sandbox lifecycle and financial integrity',()=>{
     expect(cookieA).toContain('spendime_session=');
     await b.post('/api/auth/login').send({email:`bank-b-${suffix}@example.test`,password:'Correct-Horse-47!'}).expect(200);
   });
-  afterAll(async()=>{if(pool){await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])',[[userA,userB].filter(Boolean)]);await pool.end();}});
+  afterAll(async()=>{if(pool){
+    if(userA) await withUserTransaction(pool,userA,client=>client.query('DELETE FROM asset_contributions WHERE user_id=$1',[userA]));
+    await pool.query('DELETE FROM users WHERE id = ANY($1::uuid[])',[[userA,userB].filter(Boolean)]);await pool.end();}});
 
   it('restricts every banking route to the configured authenticated owner',async()=>{
     expect((await a.get('/api/auth/me').expect(200)).body.data.user).toMatchObject({bankingAccess:true,bankingEnabled:true});
@@ -727,6 +729,45 @@ describe('banking sandbox lifecycle and financial integrity',()=>{
     try { await syncConnection(single,bank,secrets,userA,connectionId,true); }
     finally { await single.end(); }
     expect(bank.requests.find(item=>item.id==='A-eur')!.options.from).toBeUndefined();
+  });
+
+  it('matches manual investment, debt and recurring debits without posting another charge',async()=>{
+    const source=new MockBank();
+    const create=async(path:string,body:object)=>(await a.post('/api/'+path).send(body).expect(201)).body.data.id;
+    const assetId=await create('assets',{name:'Matched fund',classification:'appreciating',currency:'EUR',
+      acquisitionDate:today,initialContribution:'100',currentValue:'100'});
+    const liabilityId=await create('liabilities',{name:'Matched loan',currency:'EUR',originalPrincipal:'500',
+      outstandingBalance:'500',annualInterestRate:'0',openedOn:today});
+    const ruleId=await create('recurring-rules',{name:'Matched bill',kind:'expense',currency:'EUR',sourceAccountId:eurAccount,
+      amount:'71.03',intervalCount:1,intervalUnit:'month',startsOn:today,nextDueOn:today});
+    const base={currency:'EUR',sourceAccountId:eurAccount,occurredAt:today+'T12:00:00Z'};
+    await create('transactions',{...base,kind:'asset_purchase',assetId,amount:'71.01'});
+    await create('transactions',{...base,kind:'liability_payment',liabilityId,amount:'71.02'});
+    await create('transactions',{...base,kind:'expense',method:'recurring',recurringRuleId:ruleId,amount:'71.03'});
+    source.entries.set('A-eur',['71.01','71.02','71.03'].map(amount=>tx('manual-'+amount,'debit',amount,'EUR','Matched')));
+    const balance=async()=>(await a.get('/api/accounts/'+eurAccount)).body.data.currentBalance;
+    const before=await balance();
+    expect(await syncConnection(pool,source,secrets,userA,connectionId,true)).toMatchObject({merged:3,created:0});
+    expect(await balance()).toBe(before);
+  });
+
+  it('requires an exact fee and keeps separate booking dates and locked bank amounts',async()=>{
+    const source=new MockBank();
+    const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);
+    source.entries.set('A-eur',[{...tx('dated-out','debit','51.25','EUR','Date test'),occurredOn:yesterday}]);
+    source.entries.set('SECOND-eur',[tx('dated-in','credit','50','EUR','Date test')]);
+    for (const id of [connectionId,secondId]) await syncConnection(pool,source,secrets,userA,id,true);
+    const legs=()=>withUserTransaction(pool,userA,async client=>(await client.query(`SELECT b.id,b.direction,t.id AS ledger,t.amount,
+      (t.occurred_at AT TIME ZONE u.timezone)::date::text AS posted FROM bank_transactions b
+      JOIN transactions t ON t.id=b.ledger_transaction_id JOIN users u ON u.id=t.user_id
+      WHERE b.entry_reference IN ('dated-in','dated-out') ORDER BY b.direction`)).rows);
+    const [credit,debit]=await legs();
+    await a.patch('/api/transactions/'+debit.ledger).send({amount:'50'}).expect(400);
+    const pair=(fee?:string)=>a.post('/api/banking/transfers/pair').set('Origin',origin).send({debitId:debit.id,creditId:credit.id,fee});
+    await pair().expect(409);
+    await pair('1.25').expect(200);
+    expect((await legs()).map(x=>[x.posted,Number(x.amount)])).toEqual([[today,50],[yesterday,50]]);
+    expect(Number((await a.get('/api/transactions?search=Bank%20transfer%20fee')).body.data[0].amount)).toBe(1.25);
   });
 
   it('retries temporary session errors and never reactivates a disconnected session',async()=>{

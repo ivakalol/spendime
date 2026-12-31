@@ -7,7 +7,8 @@ import { formatMoney } from '../utils/money';
 import { ExpenseLinkPicker } from './ExpenseLinkPicker';
 
 type Share = { expenseId: string; amount: string };
-export function RepaymentDetails({ original, shares, amount, currency, initialExpense, previous, onChange, onValidityChange }: {
+export function RepaymentDetails({ mixed,setMixed, original, shares, amount, currency, initialExpense, previous, onChange, onValidityChange }: {
+  mixed?:boolean; setMixed?:(value:boolean)=>void;
   original: string | null | undefined; shares: Share[]; amount: string; currency: string;
   initialExpense?: Transaction | undefined; previous?: Transaction | undefined;
   onChange: (original: string | null, shares: Share[], category?: string | null) => void;
@@ -39,7 +40,8 @@ export function RepaymentDetails({ original, shares, amount, currency, initialEx
       <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={shares.length >= 100} onClick={() => onChange(null, [...shares, { expenseId: '', amount: allocated < total ? decimal(total - allocated) : '' }])}>{t('Add another expense')}</Button>
       <Button type="button" variant="ghost" disabled={!shares.length || total <= 0n} onClick={() => { const each = total / BigInt(shares.length); onChange(null, shares.map((item, i) => ({ ...item, amount: decimal(i === shares.length - 1 ? total - each * BigInt(i) : each) }))); }}>{t('Split equally')}</Button></div>
       <p aria-live="polite" className="text-sm font-semibold">{t('Left to allocate: {amount}', { amount: formatMoney(decimal(total - allocated), currency) })}</p>
-      {allocated > 0n && allocated < total && <p className="text-sm text-muted">{t('Select this payment again from another expense to use the rest.')}</p>}
+      {allocated > 0n && allocated < total && setMixed && <label><input type="checkbox" checked={!!mixed} onChange={event=>setMixed(event.target.checked)}/> {t('Count the remaining amount as income')}</label>}
+      {!mixed && allocated > 0n && allocated < total && <p className="text-sm text-muted">{t('Select this payment again from another expense to use the rest.')}</p>}
     </>}
   </div>;
 }

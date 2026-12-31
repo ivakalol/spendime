@@ -83,6 +83,11 @@ export async function editTransaction(
   if (!current) return undefined;
   if (current.voidedAt) throw new ApiError(409, 'transaction_voided', 'A voided transaction cannot be edited.');
   const convertingToTransfer = current.kind === 'expense' && input.kind === 'transfer';
+  if (current.bankSynced && (input.currency!==current.currency ||
+      input.amount.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/,'') !== current.amount.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/,'') ||
+      current.sourceAccountId!==input.sourceAccountId || (!convertingToTransfer && current.destinationAccountId!==input.destinationAccountId))) {
+    throw new ApiError(400,'bank_movement_locked','The imported amount and bank account are locked.');
+  }
   const reclassifyingReceipt = ['income', 'reimbursement'].includes(current.kind) && ['income', 'reimbursement'].includes(input.kind);
   if (current.kind !== input.kind && !convertingToTransfer && !reclassifyingReceipt) {
     throw new ApiError(409, 'immutable_transaction_kind', 'Transaction kind cannot be changed.');

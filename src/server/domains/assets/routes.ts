@@ -144,6 +144,7 @@ export function createAssetsRouter(pool: pg.Pool): Router {
         if (asset.isArchived || asset.currency !== input.currency) {
           throw new ApiError(409, 'asset_unavailable', 'The asset is archived or uses another currency.');
         }
+        if (input.currentValue !== undefined) await client.query("SET LOCAL app.explicit_asset_value='yes'");
         let contribution;
         if (input.sourceAccountId) {
           const transaction = await createTransaction(client, userId, {

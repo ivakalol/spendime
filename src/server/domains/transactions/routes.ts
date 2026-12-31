@@ -42,6 +42,7 @@ const transactionSchema = z.object({
   loanBorrower: z.string().trim().min(1).max(120).nullable().optional().default(null),
   incomeMonths: z.number().int().min(2).max(120).nullable().optional(),
   loanDueOn: dateSchema.nullable().optional().default(null),
+  remainderIsIncome:z.boolean().default(false),
   reimbursementAllocations: z.array(z.object({expenseId:uuidSchema,amount:positiveMoneySchema}).strict()).max(100).optional().default([]),
   assetId: nullableId,
   liabilityId: nullableId,
@@ -177,22 +178,45 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
       response.status(204).send();
     } catch (error) { translateDatabaseError(error); }
   });
+  router.patch('/:id/refund', async (request,response) => {
+    const id=uuidSchema.parse(request.params.id);
+    const {expenseId}=z.strictObject({expenseId:uuidSchema.nullable()}).parse(request.body);
+    try {
+      const data=await inUserTransaction(pool,request,async(client,userId)=>{
+        const receipt=requireRow((await client.query(`SELECT kind FROM transactions WHERE id=$1
+          AND kind IN ('income','refund') AND method='standard' AND voided_at IS NULL FOR UPDATE`,[id])).rows[0]);
+        await client.query('DELETE FROM bank_refund_links WHERE refund_transaction_id=$1',[id]);
+        if (expenseId) {
+          const expense=requireRow((await client.query(`SELECT category_id FROM transactions WHERE id=$1
+            AND kind='expense' AND NOT is_lending AND voided_at IS NULL FOR UPDATE`,[expenseId])).rows[0]);
+          await client.query(`UPDATE transactions SET kind='refund',income_months=NULL,category_id=$2 WHERE id=$1`,[id,expense.category_id]);
+          await client.query('INSERT INTO bank_refund_links(refund_transaction_id,user_id,original_transaction_id) VALUES($1,$2,$3)',[id,userId,expenseId]);
+        } else if (receipt.kind==='refund') {
+          await client.query("UPDATE transactions SET kind='income',category_id=NULL WHERE id=$1",[id]);
+        }
+        return getTransaction(client,id);
+      });
+      response.json({data});
+    } catch(error){translateDatabaseError(error);}
+  });
   router.patch('/:id/repayment', async (request, response) => {
     const id = uuidSchema.parse(request.params.id);
-    const share = z.strictObject({ expenseId: uuidSchema, amount: positiveMoneySchema }).parse(request.body);
+    const {remainderIsIncome,...share} = z.strictObject({ expenseId: uuidSchema, amount: positiveMoneySchema,
+      remainderIsIncome:z.boolean().default(false) }).parse(request.body);
     if (share.expenseId === id) throw new ApiError(400, 'invalid_expense', 'Choose an active expense in the same currency.');
     try {
       const data = await inUserTransaction(pool, request, async client => {
         // Append against the current row, so concurrent selections cannot replace earlier shares.
         // The trigger locks the original expenses and checks both limits in exact decimals.
         const result = await client.query(`UPDATE transactions SET
-          kind='reimbursement', method='standard', income_months=NULL, recurring_rule_id=NULL,
+          kind='reimbursement', method='standard', income_months=NULL, recurring_rule_id=NULL,recurring_due_on=NULL,
+          remainder_is_income=$5 AND amount>$2::numeric,
           original_transaction_id=CASE WHEN kind='income' AND amount=$2::numeric THEN $3::uuid END,
           reimbursement_allocations=CASE WHEN kind='income' AND amount=$2::numeric THEN '[]'::jsonb
             ELSE reimbursement_allocations || $4::jsonb END
-          WHERE id=$1 AND voided_at IS NULL AND (kind='income' OR
+          WHERE id=$1 AND voided_at IS NULL AND NOT remainder_is_income AND (kind='income' OR
             (kind='reimbursement' AND jsonb_array_length(reimbursement_allocations) BETWEEN 1 AND 99))
-          RETURNING id`, [id, share.amount, share.expenseId, JSON.stringify([share])]);
+          RETURNING id`, [id, share.amount, share.expenseId, JSON.stringify([share]),remainderIsIncome]);
         requireRow(result.rows[0]);
         return requireRow(await getTransaction(client, id));
       });
@@ -219,7 +243,7 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
           ...pickFields(current,[
             'kind','method','sourceAccountId','destinationAccountId','categoryId','assetId',
             'liabilityId','recurringRuleId','amount','currency','occurredAt','description',
-            'merchant','amortizationStart','amortizationEnd','originalTransactionId','reimbursementAllocations','isLending','loanBorrower','loanDueOn','incomeMonths',
+            'merchant','amortizationStart','amortizationEnd','originalTransactionId','reimbursementAllocations','isLending','loanBorrower','loanDueOn','incomeMonths','remainderIsIncome',
           ]), ...changes,
         };
         if (paymentSchedule !== undefined) {

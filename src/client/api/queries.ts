@@ -40,8 +40,17 @@ export const useEventEntries = (id: string, limit: number, offset: number) => us
   queryKey: [...keys.events, id, 'entries', limit, offset],
   queryFn: () => getData<EventEntry[]>(`/api/events/${id}/entries?limit=${limit}&offset=${offset}`),
 });
-export const useAssetContributions = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'contributions'], queryFn: () => apiRequest<PagedEnvelope<AssetContribution>>(`/api/assets/${id}/contributions?limit=100`) });
-export const useAssetValuations = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'valuations'], queryFn: () => apiRequest<PagedEnvelope<AssetValuation>>(`/api/assets/${id}/valuations?limit=100`) });
+async function assetHistory<T>(path:string) {
+  const first=await apiRequest<PagedEnvelope<T>>(path);
+  while(first.data.length<first.meta.total) {
+    const next=await apiRequest<PagedEnvelope<T>>(path+'&offset='+first.data.length);
+    if(!next.data.length) break;
+    first.data.push(...next.data);
+  }
+  return first;
+}
+export const useAssetContributions = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'contributions'], queryFn: () => assetHistory<AssetContribution>(`/api/assets/${id}/contributions?limit=100`) });
+export const useAssetValuations = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'valuations'], queryFn: () => assetHistory<AssetValuation>(`/api/assets/${id}/valuations?limit=100`) });
 
 function useDomainMutation<TInput, TResult>(path: string | ((input: TInput) => string), method: string, invalidates: readonly (readonly unknown[])[]) {
   const queryClient = useQueryClient();
@@ -58,9 +67,11 @@ export const useUpdateCategory = (id: string) => useDomainMutation<CategoryInput
 export const useArchiveCategory = () => useDomainMutation<string, void>((id) => `/api/categories/${id}`, 'DELETE', [keys.categories, keys.transactions]);
 export const useRestoreCategory = (id: string) => useDomainMutation<void, Category>(`/api/categories/${id}/restore`, 'POST', [keys.categories]);
 export const usePermanentlyDeleteCategory = () => useDomainMutation<string, void>((id) => `/api/categories/${id}/permanent`, 'DELETE', [keys.categories, keys.transactions, keys.recurring, keys.dashboard, keys.events, ['banking']]);
-export const useCreateTransaction = () => useDomainMutation<TransactionCreateInput, Transaction>('/api/transactions', 'POST', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects, keys.events]);
+export const useCreateTransaction = () => useDomainMutation<TransactionCreateInput, Transaction>('/api/transactions', 'POST', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects, keys.events, keys.recurring]);
 export const useUpdateTransaction = (id: string) => useDomainMutation<TransactionUpdateInput, Transaction>(`/api/transactions/${id}`, 'PATCH', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.recurring, keys.projects, keys.events, ['banking']]);
-export const useApplyRepayment = (id: string) => useDomainMutation<{expenseId:string; amount:string}, Transaction>(
+export const useLinkRefund = (id:string) => useDomainMutation<{expenseId:string|null},Transaction>(
+  `/api/transactions/${id}/refund`,'PATCH',[keys.transactions,keys.accounts,keys.dashboard,keys.projects,keys.events,['banking']]);
+export const useApplyRepayment = (id: string) => useDomainMutation<{expenseId:string; amount:string;remainderIsIncome?:boolean}, Transaction>(
   `/api/transactions/${id}/repayment`, 'PATCH',
   [keys.transactions, keys.accounts, keys.dashboard, keys.recurring, keys.projects, keys.events, ['banking']],
 );
@@ -68,7 +79,7 @@ export const useCorrectBankDirection = (id: string) => useDomainMutation<{direct
   `/api/transactions/${id}/bank-direction`, 'PATCH',
   [keys.transactions, keys.accounts, keys.dashboard, keys.projects, keys.events, ['banking']],
 );
-export const useVoidTransaction = () => useDomainMutation<string, void>((id) => `/api/transactions/${id}`, 'DELETE', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects, keys.events]);
+export const useVoidTransaction = () => useDomainMutation<string, void>((id) => `/api/transactions/${id}`, 'DELETE', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects, keys.events, keys.recurring]);
 export const useBulkAssignTransactions = () => useDomainMutation<BulkTransactionAssignment, void>(
   '/api/transactions/bulk-assign', 'POST', [keys.transactions, keys.dashboard, keys.events, ['banking']],
 );
@@ -111,6 +122,6 @@ export const usePaymentCandidates = (id: string, search: string, enabled: boolea
 });
 export const usePayOccurrence = (id: string, dueOn: string) => useDomainMutation<
   {transactionId:string} | {sourceAccountId:string;occurredAt:string}, {id:string}
->(`/api/recurring-rules/${id}/occurrences/${dueOn}/payment`, 'POST', [keys.transactions, keys.accounts, keys.dashboard]);
+>(`/api/recurring-rules/${id}/occurrences/${dueOn}/payment`, 'POST', [keys.transactions, keys.accounts, keys.dashboard,keys.recurring]);
 
 export const useSavePreferences = () => useDomainMutation<{baseCurrency?: string; timezone?: string; completeOnboarding?: true; customMonthEnabled?: boolean; monthStartDay?: number}, {saved: boolean}>('/api/auth/preferences', 'PATCH', [keys.me, keys.dashboard]);

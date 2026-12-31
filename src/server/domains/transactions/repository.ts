@@ -10,9 +10,10 @@ export const TRANSACTION_SELECT = `SELECT
   t.effective_category_id AS "categoryId", t.asset_id AS "assetId",
   t.liability_id AS "liabilityId", t.recurring_rule_id AS "recurringRuleId",
   t.is_lending AS "isLending",t.loan_borrower AS "loanBorrower",t.loan_due_on::text AS "loanDueOn",t.outstanding_amount AS "outstandingAmount",
+  (SELECT remainder_is_income FROM transactions WHERE id=t.id) AS "remainderIsIncome",
   t.reimbursement_allocations AS "reimbursementAllocations",
   CASE WHEN t.kind='income' THEN t.amount
-       WHEN t.kind='reimbursement' AND t.reimbursement_allocations<>'[]'
+       WHEN t.kind='reimbursement' AND NOT (SELECT remainder_is_income FROM transactions WHERE id=t.id) AND t.reimbursement_allocations<>'[]'
        THEN app.remaining_repayment(t.amount,t.reimbursement_allocations) END AS "availableRepayment",
   t.original_transaction_id AS "originalTransactionId",
   pt.project_id AS "projectId", p.name AS "projectName",
@@ -89,7 +90,7 @@ export async function listTransactions(client: pg.PoolClient, filters: Transacti
   if (filters.currency) add('t.currency = ?', filters.currency);
   if (filters.repaymentFor) {
     add(`t.voided_at IS NULL AND (t.kind='income' OR (
-      t.kind='reimbursement' AND jsonb_array_length(t.reimbursement_allocations) BETWEEN 1 AND 99
+      t.kind='reimbursement' AND NOT (SELECT remainder_is_income FROM transactions WHERE id=t.id) AND jsonb_array_length(t.reimbursement_allocations) BETWEEN 1 AND 99
       AND app.remaining_repayment(t.amount,t.reimbursement_allocations)>0
       AND NOT EXISTS (SELECT FROM jsonb_array_elements(t.reimbursement_allocations) a
         WHERE (a->>'expenseId')::uuid=?::uuid)))`, filters.repaymentFor);
@@ -125,15 +126,15 @@ export async function insertTransaction(
     `INSERT INTO transactions (
        user_id, kind, method, source_account_id, destination_account_id,
        category_id, asset_id, liability_id, recurring_rule_id, amount, currency,
-       occurred_at, description, merchant, amortization_start, amortization_end, original_transaction_id, reimbursement_allocations, is_lending, loan_borrower, loan_due_on, income_months
+       occurred_at, description, merchant, amortization_start, amortization_end, original_transaction_id, reimbursement_allocations, is_lending, loan_borrower, loan_due_on, income_months,remainder_is_income
      ) VALUES (
-       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
+       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23
      ) RETURNING id`,
     [
       userId, input.kind, input.method, input.sourceAccountId, input.destinationAccountId,
       input.categoryId, input.assetId, input.liabilityId, input.recurringRuleId,
       input.amount, input.currency, input.occurredAt, input.description, input.merchant,
-      input.amortizationStart, input.amortizationEnd, input.originalTransactionId ?? null, JSON.stringify(input.reimbursementAllocations ?? []), input.isLending ?? false, input.loanBorrower ?? null, input.loanDueOn ?? null, input.incomeMonths ?? null,
+      input.amortizationStart, input.amortizationEnd, input.originalTransactionId ?? null, JSON.stringify(input.reimbursementAllocations ?? []), input.isLending ?? false, input.loanBorrower ?? null, input.loanDueOn ?? null, input.incomeMonths ?? null,input.remainderIsIncome ?? false,
     ],
   );
   return getTransaction(client, result.rows[0]!.id);
@@ -147,9 +148,9 @@ export async function updateTransaction(
        method = $2, source_account_id = $3, destination_account_id = $4,
        category_id = $5, asset_id = $6, liability_id = $7, recurring_rule_id = $8,
        amount = $9, currency = $10, occurred_at = $11, description = $12,
-       merchant = $13, amortization_start = $14, amortization_end = $15, kind = $16, original_transaction_id = $17, reimbursement_allocations = $18, is_lending = $19, loan_borrower = $20, loan_due_on = $21, income_months = $22,
+       merchant = $13, amortization_start = $14, amortization_end = $15, kind = $16, original_transaction_id = $17, reimbursement_allocations = $18, is_lending = $19, loan_borrower = $20, loan_due_on = $21, income_months = $22,remainder_is_income=$23,
        recurring_due_on = CASE
-         WHEN recurring_rule_id = $8::uuid AND $16::transaction_kind = 'expense' AND NOT $19::boolean
+         WHEN recurring_rule_id = $8::uuid AND $16::transaction_kind IN ('expense','income','transfer') AND NOT $19::boolean
          THEN recurring_due_on
        END
      WHERE id = $1 AND voided_at IS NULL RETURNING id`,
@@ -157,7 +158,7 @@ export async function updateTransaction(
       id, input.method, input.sourceAccountId, input.destinationAccountId,
       input.categoryId, input.assetId, input.liabilityId, input.recurringRuleId,
       input.amount, input.currency, input.occurredAt, input.description, input.merchant,
-      input.amortizationStart, input.amortizationEnd, input.kind, input.originalTransactionId ?? null, JSON.stringify(input.reimbursementAllocations ?? []), input.isLending ?? false, input.loanBorrower ?? null, input.loanDueOn ?? null, input.incomeMonths ?? null,
+      input.amortizationStart, input.amortizationEnd, input.kind, input.originalTransactionId ?? null, JSON.stringify(input.reimbursementAllocations ?? []), input.isLending ?? false, input.loanBorrower ?? null, input.loanDueOn ?? null, input.incomeMonths ?? null,input.remainderIsIncome ?? false,
     ],
   );
   return result.rows[0] ? getTransaction(client, id) : undefined;

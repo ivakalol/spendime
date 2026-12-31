@@ -13,6 +13,7 @@ export function translateDatabaseError(error: unknown): never {
     reimbursement_amount_exceeded: 'Money paid back exceeds the remaining expense.',
     expense_has_reimbursements: 'Update or remove the linked repayments first.',
     purchase_returns_exceeded: 'Refunds and repayments together exceed the purchase amount.',
+    debt_balance_invalid: 'This change would make the outstanding debt negative.',
     refund_link_invalid: 'Update or remove the linked refund first.',
   };
   if (pgError.code === '23514' && pgError.constraint && reimbursementErrors[pgError.constraint]) {

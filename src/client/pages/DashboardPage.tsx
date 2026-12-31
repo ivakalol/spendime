@@ -110,15 +110,15 @@ export default function DashboardPage() {
   ));
   const planned = Boolean(data.plannedExpenses?.length) && <Card className="mb-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-bold">{t('Planned expenses')}</h2>
+      <h2 className="font-bold">{t('Scheduled transactions')}</h2>
       <Link to="/app/recurring" className="text-sm font-semibold underline">{t('Regular payments')}</Link>
     </div>
     <ul className="mt-2 space-y-2">
       {data.plannedExpenses?.map(expense => <li key={expense.id + expense.dueOn} className="flex flex-wrap items-center justify-between gap-3">
-        <span>{expense.name} <small className="text-muted">{formatDate(expense.dueOn, language)}</small></span>
+        <span>{expense.name} · {t(expense.kind ?? 'expense')} <small className="text-muted">{formatDate(expense.dueOn, language)}</small></span>
         <div className="flex flex-wrap items-center gap-2">
           <strong className="money-value">{formatMoney(expense.amount, expense.currency)}</strong>
-          <Button type="button" variant="secondary" onClick={() => setPaying(expense)}>{t('Mark as paid')}</Button>
+          <Button type="button" variant="secondary" onClick={() => setPaying(expense)}>{expense.kind==='income'?t('Mark as received'):t('Mark as paid')}</Button>
         </div>
       </li>)}
     </ul>

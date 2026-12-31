@@ -5,6 +5,7 @@ const config = loadConfig();
 const pool = createPool(config.databaseUrl, 1);
 try {
   await assertSafeRuntimeRole(pool);
+  await pool.query('SELECT income_amount FROM ledger_reporting LIMIT 0');
   await pool.query('SELECT income_months, recurring_due_on FROM transactions LIMIT 0');
   await pool.query('SELECT app.remaining_repayment(amount, reimbursement_allocations) FROM transactions LIMIT 0');
   await pool.query('SELECT app.bank_refunded(user_id,id),review_reason FROM bank_transactions LIMIT 0');

@@ -36,7 +36,7 @@ export const ruleSchema = z.object({
     (value.kind==='adjustment'&&source!==destination);
   if(!valid)context.addIssue({code:'custom',path:['kind'],message:'Account references do not match the rule kind.'});
   if(value.nextDueOn<value.startsOn)context.addIssue({code:'custom',path:['nextDueOn'],message:'nextDueOn cannot precede startsOn.'});
-  if(value.endsOn&&value.endsOn<value.startsOn)context.addIssue({code:'custom',path:['endsOn'],message:'endsOn cannot precede startsOn.'});
+  if(value.endsOn&&value.endsOn<value.nextDueOn)context.addIssue({code:'custom',path:['endsOn'],message:'endsOn cannot precede nextDueOn.'});
 });
 
 export async function validateReferences(client:pg.PoolClient,input:RecurringWrite):Promise<void>{
@@ -90,13 +90,13 @@ export function createRecurringRulesRouter(pool:pg.Pool):Router{
         SELECT t.id, COALESCE(t.description,t.merchant,c.name,'Expense') AS name,
           t.occurred_at AS "occurredAt", a.name AS "accountName"
         FROM transactions t
-        JOIN accounts a ON a.id=t.source_account_id
+        JOIN accounts a ON a.id=coalesce(t.source_account_id,t.destination_account_id)
         LEFT JOIN categories c ON c.id=t.category_id
-        WHERE t.kind='expense' AND NOT t.is_lending AND t.voided_at IS NULL
+        WHERE t.kind=$4 AND NOT t.is_lending AND (t.kind<>'transfer' OR (t.source_account_id=$5 AND t.destination_account_id=$6)) AND t.voided_at IS NULL
           AND t.method='standard' AND t.recurring_rule_id IS NULL AND t.amount=$1 AND t.currency=$2
           AND strpos(lower(concat_ws(' ',t.description,t.merchant,c.name,a.name)),lower($3)) > 0
         ORDER BY t.occurred_at DESC,t.id DESC LIMIT 100
-      `, [rule.amount, rule.currency, search])).rows;
+      `, [rule.amount, rule.currency, search,rule.kind,rule.sourceAccountId,rule.destinationAccountId])).rows;
     });
     response.json({data});
   });

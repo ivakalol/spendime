@@ -64,6 +64,7 @@ export function QuickAdd({ open, onClose, reimbursing, onSaved }: { onSaved?: ()
     window.addEventListener('offline', update);
     return () => { window.removeEventListener('online', update); window.removeEventListener('offline', update); };
   }, []);
+  const [mixed,setMixed]=useState(false);
   const [incomeMonths, setIncomeMonths] = useState<number | null>(null);
   const [days, setDays] = useState('365');
   const activeAccounts = accounts.data?.filter((item) => !item.isArchived) ?? [];
@@ -94,6 +95,7 @@ export function QuickAdd({ open, onClose, reimbursing, onSaved }: { onSaved?: ()
     const payload: TransactionCreateInput = {
       kind, ...(mode === 'income' && incomeMonths != null ? {incomeMonths} : {}), isLending:mode==='lending',loanBorrower:mode==='lending'?borrower:null,loanDueOn:mode==='lending'?dueOn:null,
       originalTransactionId: mode === 'reimbursement' ? original || null : null,
+      ...(mode==='reimbursement' && shares.length && mixed ? {remainderIsIncome:true}:{}),
       reimbursementAllocations: mode === 'reimbursement' ? shares : [],
       method: mode === 'amortized' ? 'amortized' : 'standard',
       sourceAccountId: needsSource ? source || null : null,
@@ -155,8 +157,10 @@ export function QuickAdd({ open, onClose, reimbursing, onSaved }: { onSaved?: ()
       <Field label="Amount"><div className="relative"><Input className="money-value h-14 pr-16 text-2xl font-bold tracking-tight sm:h-16 sm:text-3xl" inputMode="decimal" pattern="\d+([.,]\d{1,4})?" placeholder="0.00" value={amount} onChange={(event) => setAmount(event.target.value)} required /><span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 rounded-lg bg-brand/[.06] px-2 py-1 text-xs font-bold text-muted">{currency}</span></div></Field>
       {needsSource && <Field label={mode === 'transfer' ? 'From account' : 'Pay from'}><Select disabled={accounts.isPending || (accounts.isError && !accounts.data)} value={source} onChange={(event) => setSource(event.target.value)} required><option value="">{t("Choose account")}</option>{activeAccounts.map((account) => <option translate="no" key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}</Select></Field>}
       {needsDestination && <Field label={mode === 'transfer' ? 'To account' : 'Receive into'} error={invalidTransfer ? 'Choose different accounts with the same currency.' : undefined}><Select disabled={accounts.isPending || (accounts.isError && !accounts.data)} value={destination} onChange={(event) => setDestination(event.target.value)} required><option value="">{t("Choose account")}</option>{activeAccounts.map((account) => <option translate="no" key={account.id} value={account.id}>{account.name} · {account.currency}</option>)}</Select></Field>}
-      {mode === 'reimbursement' && <RepaymentDetails original={original} shares={shares} amount={amount} currency={currency} initialExpense={reimbursing} onValidityChange={setInvalidRepayment} onChange={(id, items, inherited) => { setOriginal(id ?? ""); setShares(items); if (inherited !== undefined) setCategory(inherited ?? ""); }} />}
+      {mode === 'reimbursement' && <RepaymentDetails mixed={mixed} setMixed={setMixed} original={original} shares={shares} amount={amount} currency={currency} initialExpense={reimbursing} onValidityChange={setInvalidRepayment} onChange={(id, items, inherited) => { setOriginal(id ?? ""); setShares(items); if (inherited !== undefined) setCategory(inherited ?? ""); }} />}
       {mode === 'asset_purchase' && <Field label="Asset"><Select disabled={assets.isPending || (assets.isError && !assets.data)} value={asset} onChange={(event) => setAsset(event.target.value)} required><option value="">{t("Choose asset")}</option>{assets.data?.filter((item) => item.currency === currency && !item.isArchived).map((item) => <option translate="no" key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>}
+      {mode==='liability_payment' && <p>{t('This reduces outstanding principal. Record interest separately.')}</p>}
+      {mode === 'asset_purchase' && <p>{t('The estimated value increases by the purchase amount.')}</p>}
       {mode === 'liability_payment' && <Field label="Liability"><Select disabled={liabilities.isPending || (liabilities.isError && !liabilities.data)} value={liability} onChange={(event) => setLiability(event.target.value)} required><option value="">{t("Choose liability")}</option>{liabilities.data?.filter((item) => item.currency === currency && item.status === 'active').map((item) => <option translate="no" key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>}
       {['expense', 'income', 'refund', 'amortized', 'asset_purchase', 'liability_payment'].includes(mode) && <Field label="Category" hint={isNew ? undefined : mode === 'reimbursement' ? 'The category labels this repayment. Linked expenses keep their own categories.' : 'What kind of spending or income was this? Optional, but useful for your spending breakdown.'}><Select disabled={categories.isPending || (categories.isError && !categories.data)} value={category} onChange={(event) => setCategory(event.target.value)}><option value="">{t("Uncategorized")}</option>{categoryOptions.map((item) => <option translate="no" key={item.id} value={item.id}>{categoryLabel(item,t)}</option>)}</Select></Field>}
       {mode === 'income' && <SpreadIncome months={incomeMonths} onChange={setIncomeMonths} />}

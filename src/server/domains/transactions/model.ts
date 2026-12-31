@@ -7,6 +7,7 @@ export interface TransactionWrite {
   isLending?: boolean;
   loanBorrower?: string | null;
   incomeMonths?: number | null; loanDueOn?: string | null;
+  remainderIsIncome?: boolean;
   reimbursementAllocations?: Array<{expenseId:string;amount:string}>;
   originalTransactionId?: string | null;
   categoryId: string | null;

@@ -35,7 +35,7 @@ export async function payOccurrence(
     return paid;
   }
 
-  const valid = rule.kind === 'expense' && rule.isActive && (await client.query(`
+  const valid = ['expense','income','transfer'].includes(rule.kind) && rule.isActive && (await client.query(`
     SELECT 1 FROM recurring_rules
     CROSS JOIN LATERAL generate_series(0, ($2::date - next_due_on) / (${minimumDaysSql})) AS step
     WHERE id=$1 AND (ends_on IS NULL OR ends_on >= $2::date)
@@ -46,8 +46,8 @@ export async function payOccurrence(
 
   const transactionId = 'transactionId' in payment ? payment.transactionId : (
     await createTransaction(client, userId, {
-      kind: 'expense', method: 'recurring', sourceAccountId: payment.sourceAccountId,
-      destinationAccountId: null, categoryId: rule.categoryId, recurringRuleId: ruleId,
+      kind: rule.kind, method: 'recurring', sourceAccountId: rule.kind==='income'?null:payment.sourceAccountId,
+      destinationAccountId: rule.kind==='income'?payment.sourceAccountId:rule.destinationAccountId, categoryId: rule.categoryId, recurringRuleId: ruleId,
       amount: rule.amount, currency: rule.currency, occurredAt: payment.occurredAt,
       description: rule.name, merchant: null, assetId: null, liabilityId: null,
       amortizationStart: null, amortizationEnd: null,
@@ -55,12 +55,12 @@ export async function payOccurrence(
   ).id;
   const linked = (await client.query<{ id: string }>(`
     UPDATE transactions SET recurring_rule_id=$2, recurring_due_on=$3::date, method='recurring'
-    WHERE id=$1 AND user_id=$4 AND kind='expense' AND NOT is_lending AND voided_at IS NULL
+    WHERE id=$1 AND user_id=$4 AND kind=$7 AND (kind<>'transfer' OR (source_account_id=$8 AND destination_account_id=$9)) AND NOT is_lending AND voided_at IS NULL
       AND amount=$5 AND currency=$6
       AND ((recurring_rule_id IS NULL AND method='standard') OR
         (recurring_rule_id=$2 AND recurring_due_on IS NULL))
     RETURNING id
-  `, [transactionId, ruleId, dueOn, userId, rule.amount, rule.currency])).rows[0];
+  `, [transactionId, ruleId, dueOn, userId, rule.amount, rule.currency,rule.kind,rule.sourceAccountId,rule.destinationAccountId])).rows[0];
   if (!linked) throw new ApiError(409, 'invalid_occurrence_payment', 'Choose an available expense with the same amount and currency.');
   return linked;
 }

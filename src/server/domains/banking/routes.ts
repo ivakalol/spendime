@@ -452,7 +452,8 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
   });
 
   router.post('/transfers/pair', origin, async (request,response) => {
-    const { debitId, creditId } = z.object({ debitId: uuidSchema, creditId: uuidSchema }).strict().parse(request.body);
+    const { debitId, creditId,fee } = z.object({ debitId: uuidSchema, creditId: uuidSchema,
+      fee:z.string().regex(/^\d{1,15}(\.\d{1,4})?$/).optional() }).strict().parse(request.body);
     if (debitId === creditId) throw new ApiError(400,'invalid_pair','Select two different bank transactions.');
     const data = await inUserTransaction(pool,request,async (client,userId) => {
       const result = await client.query<any>(`SELECT bt.id,bt.direction,bt.amount,bt.currency,bt.occurred_on,bt.ledger_transaction_id,
@@ -473,7 +474,16 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
       await voidTransaction(client,credit.ledger_transaction_id,'Reclassified as an own-account transfer');
       let debitLedger: string;
       let creditLedger: string;
-      if (debit.currency===credit.currency && debit.amount===credit.amount) {
+      const sameCurrency=debit.currency===credit.currency;
+      if (sameCurrency && debit.amount!==credit.amount) {
+        const confirmed=await client.query('SELECT 1 WHERE $1::numeric-$2::numeric=$3::numeric AND $3::numeric>0',[debit.amount,credit.amount,fee]);
+        if(!confirmed.rowCount) throw new ApiError(409,'fee_required','Confirm the exact transfer fee first.');
+        await client.query(`INSERT INTO transactions(user_id,kind,source_account_id,amount,currency,occurred_at,description)
+          VALUES($1,'expense',$2,$3,$4,($5::date+time '12:00') AT TIME ZONE (SELECT timezone FROM users WHERE id=$1),'Bank transfer fee')`,
+          [userId,debit.account_id,fee,debit.currency,debit.occurred_on]);
+        debit.amount=credit.amount;
+      }
+      if (sameCurrency && String(debit.occurred_on)===String(credit.occurred_on)) {
         const inserted = await client.query<{ id:string }>(`INSERT INTO transactions(user_id,kind,source_account_id,destination_account_id,
           amount,currency,occurred_at,description) VALUES($1,'transfer',$2,$3,$4,$5,
           ($6::date+time '12:00:00') AT TIME ZONE (SELECT timezone FROM users WHERE id=$1),'Own bank transfer') RETURNING id`,
@@ -482,12 +492,12 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
       } else {
         const inserted = await client.query<{ id:string }>(`INSERT INTO transactions(user_id,kind,source_account_id,destination_account_id,
           amount,currency,occurred_at,description) VALUES($1,'adjustment',$2,$3,$4,$5,
-          ($6::date+time '12:00:00') AT TIME ZONE (SELECT timezone FROM users WHERE id=$1),'Own bank FX transfer') RETURNING id`,
-        [userId,debit.account_id,null,debit.amount,debit.currency,debit.occurred_on]);
+          ($6::date+time '12:00:00') AT TIME ZONE (SELECT timezone FROM users WHERE id=$1),'Own bank transfer') RETURNING id`,
+          [userId,debit.account_id,null,debit.amount,debit.currency,debit.occurred_on]);
         debitLedger=inserted.rows[0]!.id;
         const other = await client.query<{ id:string }>(`INSERT INTO transactions(user_id,kind,source_account_id,destination_account_id,
           amount,currency,occurred_at,description) VALUES($1,'adjustment',$2,$3,$4,$5,
-          ($6::date+time '12:00:00') AT TIME ZONE (SELECT timezone FROM users WHERE id=$1),'Own bank FX transfer') RETURNING id`,
+          ($6::date+time '12:00:00') AT TIME ZONE (SELECT timezone FROM users WHERE id=$1),'Own bank transfer') RETURNING id`,
         [userId,null,credit.account_id,credit.amount,credit.currency,credit.occurred_on]);
         creditLedger=other.rows[0]!.id;
       }

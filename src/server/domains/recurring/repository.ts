@@ -16,7 +16,14 @@ export interface RecurringWrite {
 }
 export async function listRules(client: pg.PoolClient, includeInactive:boolean) {
   return (await client.query(
-    `${SELECT} WHERE ($1::boolean OR is_active) ORDER BY is_active DESC,next_due_on,name`,
+    `SELECT r.*, (
+      SELECT d.due::text FROM generate_series(0,(SELECT count(*)::int FROM transactions WHERE recurring_rule_id=r.id AND voided_at IS NULL)) n
+      CROSS JOIN LATERAL (SELECT (r."nextDueOn"::date + (r."intervalCount" || ' ' || r."intervalUnit")::interval*n)::date due) d
+      WHERE (r."endsOn" IS NULL OR d.due<=r."endsOn"::date)
+        AND NOT EXISTS (SELECT FROM transactions t JOIN users u ON u.id=t.user_id
+          WHERE t.recurring_rule_id=r.id AND t.voided_at IS NULL AND coalesce(t.recurring_due_on,(t.occurred_at AT TIME ZONE u.timezone)::date)=d.due)
+      ORDER BY n LIMIT 1
+    ) AS "nextUnpaidOn" FROM (${SELECT} WHERE ($1::boolean OR is_active)) r ORDER BY "isActive" DESC,"nextUnpaidOn",name`,
     [includeInactive],
   )).rows;
 }

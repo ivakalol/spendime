@@ -76,10 +76,10 @@ export async function getDashboard(
   // Differences of cumulative shares preserve the exact total, including sub-cents.
   const allocatedIncome = (await client.query(`
     WITH receipts AS (
-      SELECT currency, amount, income_months AS months,
+      SELECT currency, income_amount AS amount, income_months AS months,
         (occurred_at AT TIME ZONE $3)::date AS received
-      FROM transactions
-      WHERE user_id=$4 AND kind='income' AND voided_at IS NULL
+      FROM ledger_reporting
+      WHERE user_id=$4 AND income_amount>0 AND voided_at IS NULL
         AND occurred_at < $2 AND (income_months IS NOT NULL OR occurred_at >= $1)
     ), installments AS (
       SELECT currency, amount, months, i,
@@ -98,7 +98,7 @@ export async function getDashboard(
   const cashFlow=(await client.query(`
     SELECT currency,
       (COALESCE(sum(spending_amount) FILTER(WHERE kind='expense'),0)-COALESCE(sum(spending_amount) FILTER(WHERE kind IN ('refund','reimbursement')),0))::numeric AS "actualSpending",
-      COALESCE(sum(amount) FILTER(WHERE kind='income'),0)::numeric AS "actualIncome",
+      COALESCE(sum(income_amount),0)::numeric AS "actualIncome",
       (COALESCE(sum(amount) FILTER(WHERE kind='income'),0)-
        COALESCE(sum(amount) FILTER(WHERE kind='expense'),0)+
        COALESCE(sum(amount) FILTER(WHERE kind IN ('refund','reimbursement')),0))::numeric AS "ordinaryNetCashFlow",
@@ -106,7 +106,7 @@ export async function getDashboard(
       COALESCE(sum(amount) FILTER(WHERE kind='asset_sale'),0)::numeric AS "assetSaleProceeds",
       COALESCE(sum(amount) FILTER(WHERE kind='liability_drawdown'),0)::numeric AS "liabilityDrawdowns",
       COALESCE(sum(amount) FILTER(WHERE kind='liability_payment'),0)::numeric AS "liabilityPayments"
-    FROM transaction_spending WHERE voided_at IS NULL AND occurred_at >= $1 AND occurred_at < $2
+    FROM ledger_reporting WHERE voided_at IS NULL AND occurred_at >= $1 AND occurred_at < $2
     GROUP BY currency ORDER BY currency`,range)).rows;
 
   const utilityImpact=(await client.query(`
@@ -147,9 +147,9 @@ export async function getDashboard(
         THEN date_trunc('month',occurred_at AT TIME ZONE $4)
         ELSE date_trunc('day',occurred_at AT TIME ZONE $4) END)::text AS "bucketStartLocal",
       (COALESCE(sum(spending_amount) FILTER(WHERE kind='expense'),0)-COALESCE(sum(spending_amount) FILTER(WHERE kind IN ('refund','reimbursement')),0))::numeric AS "actualSpending",
-      COALESCE(sum(amount) FILTER(WHERE kind='income'),0)::numeric AS "actualIncome",
+      COALESCE(sum(income_amount),0)::numeric AS "actualIncome",
       COALESCE(sum(amount) FILTER(WHERE kind='asset_purchase'),0)::numeric AS "assetPurchases"
-    FROM transaction_spending WHERE voided_at IS NULL AND occurred_at >= $1 AND occurred_at < $2
+    FROM ledger_reporting WHERE voided_at IS NULL AND occurred_at >= $1 AND occurred_at < $2
       AND kind IN ('expense','refund','reimbursement','income','asset_purchase')
     GROUP BY currency,"bucketStartLocal" ORDER BY "bucketStartLocal",currency`,
     [...range,timeframe,bounds.timezone])).rows;
@@ -193,8 +193,8 @@ export async function getDashboard(
     [bounds.startLocal,bounds.endLocalExclusive,previousMonthRange?.from??null,previousMonthRange?.endExclusive??null,timeframe==='this-month'])).rows[0];
   const previousCashFlow=(await client.query(`SELECT currency,
     (COALESCE(sum(spending_amount) FILTER(WHERE kind='expense'),0)-COALESCE(sum(spending_amount) FILTER(WHERE kind IN ('refund','reimbursement')),0))::numeric AS "actualSpending",
-    COALESCE(sum(amount) FILTER(WHERE kind='income'),0)::numeric AS "actualIncome"
-    FROM transaction_spending WHERE voided_at IS NULL AND kind IN ('expense','refund','reimbursement','income')
+    COALESCE(sum(income_amount),0)::numeric AS "actualIncome"
+    FROM ledger_reporting WHERE voided_at IS NULL AND kind IN ('expense','refund','reimbursement','income')
       AND occurred_at >= ($1::date::timestamp AT TIME ZONE $3)
       AND occurred_at < ($2::date::timestamp AT TIME ZONE $3)
     GROUP BY currency ORDER BY currency`,[comparisonBounds.startLocal,comparisonBounds.endLocalExclusive,bounds.timezone])).rows;
@@ -211,19 +211,19 @@ export async function getDashboard(
     ORDER BY t.occurred_at DESC,t.id DESC LIMIT 6`,range)).rows;
   const plannedExpenses = (await client.query(`
     WITH schedules AS (
-      SELECT id, name, amount, currency, source_account_id, next_due_on,
+      SELECT id, name, kind, amount, currency, source_account_id,destination_account_id, next_due_on,
         LEAST(ends_on, $2::date - 1) AS last_day,
         ${minimumDaysSql} AS minimum_days,
         ${cadenceSql} AS cadence
       FROM recurring_rules
-      WHERE is_active AND kind = 'expense'
+      WHERE is_active AND kind IN ('expense','income','transfer')
         AND next_due_on < $2::date AND (ends_on IS NULL OR ends_on >= $1::date)
     ), occurrences AS (
       SELECT schedules.*, (next_due_on + cadence * offset_index)::date AS due_on
       FROM schedules
       CROSS JOIN LATERAL generate_series(0, (last_day - next_due_on) / minimum_days) AS offset_index
     )
-    SELECT id, name, amount, currency, source_account_id AS "sourceAccountId", due_on::text AS "dueOn"
+    SELECT id, name, kind, amount, currency, coalesce(source_account_id,destination_account_id) AS "sourceAccountId",destination_account_id AS "destinationAccountId", due_on::text AS "dueOn"
     FROM occurrences o
     WHERE due_on BETWEEN $1::date AND last_day
       AND NOT EXISTS (

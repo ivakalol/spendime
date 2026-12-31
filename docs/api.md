@@ -211,10 +211,10 @@ remains authoritative.
 - `DELETE /api/liabilities/:id` — changes status to `cancelled`
 
 The API exposes original principal, outstanding balance, annual interest rate,
-dates, and status. Related `liability_drawdown` and `liability_payment`
-transactions affect accounts but are reported separately from ordinary income
-and spending. No repayment schedule, interest accrual, or loan amortization
-engine is implemented.
+dates, and status. Drawdowns increase the outstanding principal. Payments
+reduce it and close the debt at zero. Edits and reversals apply the difference.
+Record interest as a separate expense. Migration 021 uses existing balances
+as the baseline and does not replay historical payments.
 
 ## Recurring rules
 
@@ -226,8 +226,9 @@ engine is implemented.
 
 Intervals support `day`, `week`, `month`, and `year`, with positive
 `intervalCount`, start/next/end dates, and the same owned reference checks as
-transactions. Rules are templates only: Step 4 adds no cron job, worker, queue,
-or automatic transaction generation.
+transactions. The list returns `nextUnpaidOn` separately from the schedule
+anchor `nextDueOn`. Users can link or record an expense, income or transfer
+for an occurrence. Reversals reopen that date. Nothing posts automatically.
 
 ## Project budgets
 
@@ -400,7 +401,7 @@ and partially assigned receipts with room for another share. The returned
 on the receipt with `{"expenseId":"<expense uuid>","amount":"5"}` appends one
 share atomically. The entire receipt is classified as a repayment. Only the
 assigned portion reduces spending. The remainder stays available for another
-expense and does not count as income. Use the ordinary transaction editor to
+expense by default. Set `remainderIsIncome` to true to count the remainder as income instead. This preserves one cash movement. Use the ordinary transaction editor to
 change existing shares. With migration 020, `repaymentCapacity` is the maximum
 additional amount that an expense can accept after linked bank refunds and
 active repayments. The API rejects edits that exceed the combined limit.
@@ -430,6 +431,17 @@ Bank categorization is locked for loans to preserve this classification.
 To correct a loan back to ordinary spending, clear `isLending`, `loanBorrower`
 and `loanDueOn` together. Changing the type of movement or reducing/voiding
 a loan with linked repayments remains protected by the repayment rules.
+
+## Ledger changes in migration 021
+
+Use `PATCH /api/transactions/:id/refund` with `expenseId` to link a standard
+credit to a purchase. Passing null returns it to income. Both operations
+preserve the cash movement. Imported amounts and original accounts are locked.
+Pairing unequal same-currency amounts requires a confirmed positive `fee`
+equal to the difference. Separate booking dates retain their own ledger legs.
+
+Without an explicit valuation, a contribution increases estimated market
+value by the contributed amount. An explicit market value overrides this estimate.
 
 ## Correcting the current account balance
 

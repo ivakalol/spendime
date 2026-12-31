@@ -31,6 +31,7 @@ export function ApplyRepayment({ expense, receipt, onClose }: {
 }) {
   const { t } = useLanguage();
   const update = useApplyRepayment(receipt.id);
+  const [mixed,setMixed]=useState(false);
   const available = units(receipt.availableRepayment ?? receipt.amount);
   const outstanding = units(expense.repaymentCapacity ?? expense.netExpenseAmount ?? expense.amount);
   const limit = available < outstanding ? available : outstanding;
@@ -41,7 +42,7 @@ export function ApplyRepayment({ expense, receipt, onClose }: {
   return <Modal open closeDisabled={update.isPending} title="Someone paid me back" onClose={onClose}>
     <form className="grid gap-4" onSubmit={event => {
       event.preventDefault();
-      if (valid && !update.isPending) update.mutate({expenseId:expense.id, amount}, {onSuccess:onClose});
+      if (valid && !update.isPending) update.mutate({expenseId:expense.id, amount,...(mixed && entered<available?{remainderIsIncome:true}:{})}, {onSuccess:onClose});
     }}>
       <p className="text-sm">{receipt.description || receipt.merchant || t('Money paid back')} · {formatExactMoney(receipt.amount, receipt.currency)}</p>
       <p className="font-semibold">{expense.loanBorrower || expense.description || expense.merchant || t('Expense')} · {money(outstanding)}</p>
@@ -51,7 +52,8 @@ export function ApplyRepayment({ expense, receipt, onClose }: {
       {valid && <div aria-live="polite" className="grid gap-1 text-sm">
         <p>{expense.isLending ? `${t('Still owed to you')} · ${money(outstanding-entered)}` : t('Your share after this repayment: {amount}', {amount:money(outstanding-entered)})}</p>
         <p className="font-semibold text-brand">{t('Left to allocate: {amount}', {amount:money(available-entered)})}</p>
-        {entered < available && <p>{t('Select this payment again from another expense to use the rest.')}</p>}
+        {entered < available && <label><input type="checkbox" checked={mixed} onChange={event=>setMixed(event.target.checked)}/> {t('Count the remaining amount as income')}</label>}
+        {!mixed && entered < available && <p>{t('Select this payment again from another expense to use the rest.')}</p>}
       </div>}
       <FormError error={update.error} />
       <div className="modal-actions">

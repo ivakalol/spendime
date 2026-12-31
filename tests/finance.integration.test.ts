@@ -269,6 +269,24 @@ describe('financial CRUD and analytics with PostgreSQL RLS', () => {
     await agentB.get(`/api/liabilities/${liabilityId}`).expect(404);
   });
 
+  it('adjusts debt and estimated investment values on creation, edits and reversal',async()=>{
+    const base={sourceAccountId:cashId,currency:'EUR',occurredAt:'2041-01-03T12:00:00Z',amount:'25'};
+    const debt=async()=>Number((await agentA.get('/api/liabilities/'+liabilityId)).body.data.outstandingBalance);
+    const payment=(await agentA.post('/api/transactions').send({...base,kind:'liability_payment',liabilityId}).expect(201)).body.data;
+    expect(await debt()).toBe(825);
+    await agentA.patch('/api/transactions/'+payment.id).send({amount:'850'}).expect(200);
+    expect(await debt()).toBe(0);
+    await agentA.patch('/api/transactions/'+payment.id).send({amount:'851'}).expect(400);
+    await agentA.delete('/api/transactions/'+payment.id).expect(204);
+    expect(await debt()).toBe(850);
+    const value=async()=>Number((await agentA.get('/api/assets/'+appreciatingAssetId)).body.data.currentValue);
+    const before=await value();
+    const buy=(await agentA.post('/api/transactions').send({...base,kind:'asset_purchase',assetId:appreciatingAssetId}).expect(201)).body.data;
+    expect(await value()).toBe(before+25);
+    await agentA.delete('/api/transactions/'+buy.id).expect(204);
+    expect(await value()).toBe(before);
+  });
+
   it('supports recurring templates and pausing without a scheduler', async () => {
     recurringId = (await agentA.post('/api/recurring-rules').send({
       name: 'Subscription', kind: 'expense', sourceAccountId: bankId, categoryId,
@@ -593,6 +611,33 @@ describe('financial CRUD and analytics with PostgreSQL RLS', () => {
     const { data } = (await agentA.get('/api/dashboard?timeframe=this-month&anchor=2035-03-15').expect(200)).body;
     expect(data.plannedExpenses.filter((expense: {id:string}) => expense.id === id))
       .toEqual([expect.objectContaining({id, dueOn:'2035-03-05'})]);
+  });
+
+  it('reports the income portion once and links a merchant refund manually',async()=>{
+    const base={currency:'EUR',occurredAt:'2042-06-03T12:00:00Z'};
+    const create=async(input:object)=>(await agentA.post('/api/transactions').send({...base,...input}).expect(201)).body.data.id;
+    const expenseId=await create({kind:'expense',amount:'40',sourceAccountId:cashId});
+    await create({kind:'reimbursement',amount:'30',destinationAccountId:cashId,reimbursementAllocations:[{expenseId,amount:'10'}],remainderIsIncome:true});
+    const credit=await create({kind:'income',amount:'12',destinationAccountId:cashId});
+    await agentA.patch('/api/transactions/'+credit+'/refund').send({expenseId}).expect(200);
+    const report=(await agentA.get('/api/dashboard?timeframe=monthly&anchor=2042-06-03').expect(200)).body.data.cashFlow[0];
+    expect([report.actualIncome,report.actualSpending,report.ordinaryNetCashFlow].map(Number)).toEqual([20,18,2]);
+    await agentA.patch('/api/transactions/'+credit+'/refund').send({expenseId:null}).expect(200);
+  });
+
+  it('settles income and transfers and restores the next date on reversal',async()=>{
+    for (const kind of ['income','transfer']) {
+      const rule={name:'Schedule '+kind,kind,currency:'EUR',amount:'11',destinationAccountId:cashId,
+        sourceAccountId:kind==='transfer'?bankId:null,intervalCount:1,intervalUnit:'month',startsOn:'2043-01-31',nextDueOn:'2043-01-31'};
+      await agentA.post('/api/recurring-rules').send({...rule,endsOn:'2043-01-30'}).expect(400);
+      const id=(await agentA.post('/api/recurring-rules').send(rule).expect(201)).body.data.id;
+      const next=async()=>(await agentA.get('/api/recurring-rules').expect(200)).body.data.find((r:any)=>r.id===id).nextUnpaidOn;
+      const paid=await agentA.post('/api/recurring-rules/'+id+'/occurrences/2043-01-31/payment')
+        .send({sourceAccountId:rule.sourceAccountId??cashId,occurredAt:'2043-01-30T12:00:00Z'}).expect(200);
+      expect(await next()).toBe('2043-02-28');
+      await agentA.delete('/api/transactions/'+paid.body.data.id).expect(204);
+      expect(await next()).toBe('2043-01-31');
+    }
   });
 
   it('clamps short months, preserves cents and includes ordinary income once', async () => {
