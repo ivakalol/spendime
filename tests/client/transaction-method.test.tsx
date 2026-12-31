@@ -75,12 +75,36 @@ describe('editing expense treatment', () => {
   });
   it('pairs an existing bank credit selected from an expense without creating a transaction', async () => {
     const fetchMock = setup({id:'incoming',kind:'income',sourceAccountId:null,destinationAccountId:'a'},transaction);
-    expect(screen.getByLabelText('Money back for')).toHaveValue('t');
+    expect(screen.getByLabelText('Returned for this expense')).toHaveValue('20.00');
     expect(screen.queryByLabelText('Category')).not.toBeInTheDocument();
     const body = await save(fetchMock);
-    expect(body).toMatchObject({kind:'reimbursement',originalTransactionId:'t',amount:'20.00'});
+    expect(body).toEqual({expenseId:'t',amount:'20.00'});
     expect(fetchMock.mock.calls.some(([,init])=>init?.method==='POST')).toBe(false);
-    expect(fetchMock.mock.calls.find(([,init])=>init?.method==='PATCH')?.[0]).toBe('/api/transactions/incoming');
+    expect(fetchMock.mock.calls.find(([,init])=>init?.method==='PATCH')?.[0]).toBe('/api/transactions/incoming/repayment');
+  });
+  it('applies 5 of a 15 credit to a 10 purchase, leaving 10 for another purchase', async () => {
+    const mock = setup({id:'incoming',kind:'income',amount:'15',sourceAccountId:null,destinationAccountId:'a'}, {...transaction,amount:'10'});
+    const field = screen.getByLabelText('Returned for this expense');
+    expect(field).toHaveValue('10.00');
+    await userEvent.clear(field);
+    await userEvent.type(field,'5');
+    expect(screen.getByText('Left to allocate: €10.00')).toBeInTheDocument();
+    expect(await save(mock)).toEqual({expenseId:'t',amount:'5'});
+  });
+  it('limits the second expense to the unused amount', async () => {
+    const mock = setup({id:'incoming',kind:'reimbursement',amount:'15',availableRepayment:'10',sourceAccountId:null,destinationAccountId:'a'},transaction);
+    const field = screen.getByLabelText('Returned for this expense');
+    expect(field).toHaveValue('10.00');
+    await userEvent.clear(field);
+    await userEvent.type(field,'11');
+    expect(screen.getByRole('button',{name:'Save changes'})).toBeDisabled();
+    await userEvent.clear(field);
+    await userEvent.type(field,'10');
+    expect(await save(mock)).toEqual({expenseId:'t',amount:'10'});
+  });
+  it('shows the remaining credit in transaction history', () => {
+    render(<TransactionRow item={{...transaction,kind:'reimbursement',amount:'15',availableRepayment:'10',reimbursementAllocations:[{expenseId:'meal',amount:'5'}],sourceAccountId:null,destinationAccountId:'a'}} timezone="Europe/Sofia" accounts={[account]} categories={[]} onVoid={vi.fn()} />);
+    expect(screen.getByText('Left to allocate: €10.00')).toBeInTheDocument();
   });
   it('allocates one imported transfer across two expenses', async () => {
     const fetchMock = setup({kind:'income',sourceAccountId:null,destinationAccountId:'a'});

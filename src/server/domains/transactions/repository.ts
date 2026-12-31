@@ -11,12 +11,16 @@ export const TRANSACTION_SELECT = `SELECT
   t.liability_id AS "liabilityId", t.recurring_rule_id AS "recurringRuleId",
   t.is_lending AS "isLending",t.loan_borrower AS "loanBorrower",t.loan_due_on::text AS "loanDueOn",t.outstanding_amount AS "outstandingAmount",
   t.reimbursement_allocations AS "reimbursementAllocations",
+  CASE WHEN t.kind='income' THEN t.amount
+       WHEN t.kind='reimbursement' AND t.reimbursement_allocations<>'[]'
+       THEN app.remaining_repayment(t.amount,t.reimbursement_allocations) END AS "availableRepayment",
   t.original_transaction_id AS "originalTransactionId",
   pt.project_id AS "projectId", p.name AS "projectName",
   et.event_id AS "eventId", ev.name AS "eventName",
   CASE WHEN t.kind = 'refund' THEN ${matchedRefundSql} ELSE false END AS "refundMatchedToExpense",
   (SELECT COALESCE(o.description,o.merchant,'Expense') FROM transactions o WHERE o.id=t.original_transaction_id) AS "originalTransactionTitle",
   t.reimbursed_amount AS "reimbursedAmount", CASE WHEN t.is_lending THEN t.outstanding_amount ELSE t.spending_amount END AS "netExpenseAmount",
+  CASE WHEN t.kind='expense' THEN greatest(0,t.amount-t.reimbursed_amount-app.bank_refunded(t.user_id,t.id)) END AS "repaymentCapacity",
   t.amount, t.currency,
   to_char(t.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "occurredAt",
   (SELECT CASE WHEN (t.occurred_at AT TIME ZONE (SELECT timezone FROM users WHERE id=t.user_id))::date=bt.occurred_on
@@ -52,6 +56,7 @@ export interface TransactionFilters {
   lending?: boolean | undefined;
   currency?: string | undefined;
   spendingLinkable?: boolean | undefined;
+  repaymentFor?: string | undefined;
   assetId: string | undefined;
   liabilityId: string | undefined;
   includeVoided: boolean;
@@ -82,6 +87,13 @@ export async function listTransactions(client: pg.PoolClient, filters: Transacti
   }
   if (filters.lending) conditions.push('t.is_lending');
   if (filters.currency) add('t.currency = ?', filters.currency);
+  if (filters.repaymentFor) {
+    add(`t.voided_at IS NULL AND (t.kind='income' OR (
+      t.kind='reimbursement' AND jsonb_array_length(t.reimbursement_allocations) BETWEEN 1 AND 99
+      AND app.remaining_repayment(t.amount,t.reimbursement_allocations)>0
+      AND NOT EXISTS (SELECT FROM jsonb_array_elements(t.reimbursement_allocations) a
+        WHERE (a->>'expenseId')::uuid=?::uuid)))`, filters.repaymentFor);
+  }
   if (filters.spendingLinkable) {
     conditions.push(`t.voided_at IS NULL AND NOT t.is_lending
       AND (t.kind = 'expense' OR (t.kind = 'refund' AND NOT ${matchedRefundSql}))`);

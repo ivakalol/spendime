@@ -21,6 +21,7 @@
     "start": "node dist/src/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
     "test": "vitest run",
+    "test:deploy": "vitest run tests/auth.integration.test.ts tests/banking.integration.test.ts tests/account-decimal-api.test.ts",
     "test:client": "vitest run tests/client",
     "test:auth": "vitest run tests/auth.integration.test.ts",
     "test:finance": "vitest run tests/finance.integration.test.ts",

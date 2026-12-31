@@ -24,7 +24,7 @@ export function ExpenseLinkPicker({ value, onChange, currency, initialExpense, a
     queryFn: async () => (await apiRequest<ApiEnvelope<Transaction>>(`/api/transactions/${value}`)).data,
   });
   const pinned = selected.data && !options.some(item => item.id === value) ? selected.data : undefined;
-  const remaining = selected.data ? units(selected.data.netExpenseAmount ?? selected.data.amount) + units(creditedAmount) : null;
+  const remaining = selected.data ? units(selected.data.repaymentCapacity ?? selected.data.netExpenseAmount ?? selected.data.amount) + units(creditedAmount) : null;
   const entered = /^\d+(?:[.,]\d{1,4})?$/.test(amount) ? units(amount.replace(',', '.')) : 0n;
   const exceeds = remaining !== null && entered > remaining;
   const wrongExpense = Boolean(selected.data && (selected.data.currency !== currency || selected.data.kind !== 'expense' || selected.data.voidedAt));

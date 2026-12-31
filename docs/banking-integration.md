@@ -4,19 +4,60 @@ Banking is restricted to the authenticated Spendime user whose internal UUID mat
 
 ## Current status
 
+### Sync recovery and repayment checks
+
+- Sync reuses the PostgreSQL connection holding the advisory lock. Each write
+  checks the active consent again. A temporary session error schedules a retry.
+  An expired or revoked session requires reconnection.
+- Repeated pagination tokens stop the import. Newly staged rows first seen
+  after the last successful account sync cannot move the next fetch window.
+  An interrupted first import retries the full available history.
+- A cancelled purchase with linked repayments or bank refunds goes to review
+  so it cannot block other payments. Check the original expense and its links
+  before deciding how to reconcile the reversal.
+- For one incoming 15 covering two purchases, choose **Someone paid me back**
+  on the 10 purchase, select the credit and enter 5. On the 20 purchase select
+  the same credit and apply the remaining 10. The account receives 15 once.
+  [The API guide](api.md) describes how the unassigned amount is treated.
+
+### Duplicate review, refunds and retries
+
+Apply `020_bank_reconciliation.sql` after migration 019 before starting the
+updated app and worker. This migration preserves existing ledger entries and
+staging keys. It does not merge or delete suspected historical duplicates.
+
+- Within each account, sync checks entry references and provider transaction
+  IDs before comparing anonymous movements. Equal decimal amounts match
+  regardless of padding. Identical anonymous payments retain their count
+  across pages. When the evidence is ambiguous, check the review queue and
+  choose **Ignore duplicate** or **Post as new**. Without either identifier,
+  large changes to the amount, date and description can still look like a new
+  payment.
+- Refunds linked to a purchase and its active repayments share a single limit.
+  If a 20 purchase already has 10 paid back, a further refund of 15 waits in
+  review. Reconcile the earlier repayment, then retry **Post as new**. The
+  account balance excludes the held credit until posting. Standalone refunds
+  without a purchase link do not count toward any specific purchase's limit.
+- A failed account retries after one hour or a longer provider delay. Other
+  accounts keep importing. Banking shows each pending retry. The sync reports
+  a failure until all accounts have recovered. Rate limits and consent failures
+  stop the entire connection and override individual retry times.
+
+### Environment and initial review
+
 The adapter selects **SANDBOX** for local development and **PRODUCTION** only in a production runtime with `BANKING_PRODUCTION_ENABLED=1`. A server-side `GET /application` check requires the selected environment to match. Production additionally requires an active application with AIS permission, the configured application ID, and the exact registered callback URL. The API does **not** report whether an application is in Restricted Mode: verify that in the Enable Banking Control Panel. The provider's Restricted Mode limits retrieval to the owner's linked accounts. A live production database was inspected read-only during the September 2026 manual-sync investigation; the updated provider request and ingestion pipeline still require a live server sync to confirm provider response counts.
 
 The integration supports authorization, account linking, balance retrieval, historical and scheduled incremental imports, pending/booked staging, one-time historical reconciliation, uncategorized posting of newly seen movements, refunds, and manual pairing of own-account transfers including different currencies. In production, **every first booked import remains in review**, including when the owner creates a new Spendime money account. The owner must resolve all booked history and click **Complete initial review** before later movements can post automatically. A pending movement with an `entry_reference` can then post once and retain the same ledger transaction when it becomes booked; pending movements without a stable reference remain staged. Imported ledger entries remain after disconnection. Users can subsequently remove stored bank connection and staging records. If remote revocation cannot be confirmed during an outage, the UI instructs the user to revoke access in their bank settings.
 
 **Manual sync diagnostics:** Sync now returns counts for provider rows fetched, booked and pending rows, newly staged and updated bank rows, duplicates, rows sent to review, manual matches, and Spendime transactions created. The Banking page displays these counts after the request. A provider rate limit, expired consent, or failed staging operation returns an error instead of success. The fetch uses Enable Banking's `longest` strategy with a 90-day overlap from the latest booked transaction actually observed; an empty response does not move that date anchor. For a development-only per-record trace, set `BANKING_TRACE_TRANSACTIONS=1` in the development server environment. It logs HTTP status, account ID, requested range, page counts, transaction references, dates, amount and currency, plus staging and match decisions. Never enable this flag in a shared environment because it logs financial data; production ignores it.
 
-After deploying the updated image, run `docker compose exec app npm run banking:sync-once` from the Compose project directory. This uses the same due-only pipeline as Sync now and prints HTTP status, per-page counts, and aggregate fetched, pending, booked, merged, and created counts without transaction content or credentials. If the provider cooldown is active, it prints the next available time and does not fetch. The scheduled worker also logs aggregate `Bank sync result` counts when its next eligible run completes. No new SQL migration is needed for this manual-sync fix; rebuild the `app` and `banking-worker` images with the existing deployment procedure.
+After deploying the updated image, run `docker compose exec app npm run banking:sync-once` from the Compose project directory. This uses the same due-only pipeline as Sync now and prints HTTP status, per-page counts, and aggregate fetched, pending, booked, merged, and created counts without transaction content or credentials. If the provider cooldown is active, it prints the next available time and does not fetch. The scheduled worker also logs aggregate `Bank sync result` counts when its next eligible run completes. Rebuild the `app` and `banking-worker` images after applying the required migrations.
 
 The sandbox connection was manually tested previously. Production rows were inspected read-only; the updated production request has not yet been executed. Bank availability and historical depth depend on Enable Banking and the institution.
 
 ## Database
 
-`database/init/004_banking.sql` is additive to the existing schema. It adds the `refund` transaction kind, category lock flag, banking tables, RLS policies, and refund-aware spending view. `database/init/005_banking_reconciliation.sql` adds a nullable automatic-posting cutoff to bank account links and a lookup index; it neither changes existing links to automatic posting nor changes existing transactions. **This production code adds no new migration.** Fresh Docker volumes run the numbered init files automatically. Existing volumes require deliberate manual application of 004 and 005 as needed before activating banking. Test both against an isolated restored copy of your production database and take a verified production backup before any live migration. Do not apply migrations as part of this code-only task.
+`database/init/004_banking.sql` is additive to the existing schema. It adds the `refund` transaction kind, category lock flag, banking tables, RLS policies, and refund-aware spending view. `database/init/005_banking_reconciliation.sql` adds a nullable automatic-posting cutoff to bank account links and a lookup index; it neither changes existing links to automatic posting nor changes existing transactions. Fresh Docker volumes run the numbered init files automatically. For existing volumes, follow the [deployment instructions](deployment.md) and apply missing migrations in order through 020.
 
 PowerShell from the repository root, against the intended **development** database:
 
@@ -61,9 +102,9 @@ The callback uses the signed-in user's session and a one-use 15-minute state val
 
 ## Financial behavior
 
-- Provider transactions first enter a bank staging table. Only booked records post to the ledger. A pending item matching a booked item is ignored. Stable `entry_reference` values are used per account; otherwise a transaction fingerprint and same-page occurrence ordinal are used. Retries use database uniqueness constraints.
+- Provider transactions first enter a bank staging table. Booked movements and pending movements with a stable entry reference can post. An anonymous pending item remains staged until booking. Retries use database uniqueness constraints.
 - In the sandbox, new bank-created money accounts post booked transactions automatically as **Uncategorized**. In production, new and existing money accounts both keep the first booked history in review. The owner explicitly matches a manual entry or posts each historical movement, then completes initial review. Later booked movements are posted automatically when they are first seen after that completion and their booking date is later than the completion day in the user's timezone. Same-day or older late arrivals still wait for review to prevent historical double counting. Pending movements never post.
-- A credit with a refund or reversal description that matches exactly one recent same-merchant expense, with sufficient unrefunded amount, becomes a full or partial refund and reduces net spending in the original category. Credits without that evidence remain income for user review; the current UI does not offer a manual income-to-refund conversion.
+- A credit with a refund or reversal description that matches exactly one recent same-merchant expense, with sufficient remaining capacity after refunds and repayments, becomes a full or partial refund and reduces net spending in the original category. Credits without that evidence remain income for user review; the current UI does not offer a manual income-to-refund conversion.
 - Own-account transfers can be paired in **Transactions**. Same-currency equal-value legs become one `transfer`; differing currencies become linked account adjustments that preserve each original amount and currency and are excluded from income and spending. Pairing requires two booked, unedited legs in distinct linked accounts within three days. Unpaired legs still appear as income and expense; users should pair them promptly. Automatic identification of ambiguous transfers is not claimed.
 - Bank balances are stored separately from recorded balances. Automatic opening-balance calibration is disabled: a live available balance and imported history are not a guaranteed matching snapshot. Set the opening balance explicitly from a dated statement in Accounts. The legacy reconcile endpoint returns a useful 409 rather than rewriting money.
 - Automatic merchant rules, deterministic categorization, and Gemini classification are inactive for this workflow. Every new imported ledger movement starts with a null category, displayed as **Uncategorized**. Users can edit its category and description in Transactions; later synchronization does not overwrite those edits. Existing manual entries and previously imported entries are not reclassified.

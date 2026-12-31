@@ -384,7 +384,7 @@ Reclassify the existing income entry with `kind: "reimbursement"`,
 {"reimbursementAllocations":[{"expenseId":"<hotel uuid>","amount":"50"},{"expenseId":"<dinner uuid>","amount":"30"}]}
 ```
 
-Shares must sum exactly to the received amount, be positive and refer to distinct
+Shares must total at most the received amount, be positive and refer to distinct
 active expenses belonging to the same user and using the receipt currency.
 Each share reduces its original expense in its original period and category.
 Editing or voiding the receipt recalculates all linked expenses atomically;
@@ -393,7 +393,23 @@ supported. The UI lets the user choose the existing received payment from an
 expense, or mark a received income as **Someone paid me back** and choose its
 expenses. No category selection or duplicate bank movement is needed.
 
-Existing installations need `013_split_reimbursements.sql` after migration 012.
+After migration `019_partial_repayments.sql`, use
+`GET /api/transactions?repaymentFor=<expense uuid>&currency=EUR` to find income
+and partially assigned receipts with room for another share. The returned
+`availableRepayment` is the unused amount. `PATCH /api/transactions/:id/repayment`
+on the receipt with `{"expenseId":"<expense uuid>","amount":"5"}` appends one
+share atomically. The entire receipt is classified as a repayment. Only the
+assigned portion reduces spending. The remainder stays available for another
+expense and does not count as income. Use the ordinary transaction editor to
+change existing shares. With migration 020, `repaymentCapacity` is the maximum
+additional amount that an expense can accept after linked bank refunds and
+active repayments. The API rejects edits that exceed the combined limit.
+
+Bank account links expose `syncRetryAt` when a sync failed for that account.
+The bank review queue includes `reviewReason` for `possible_duplicate` and
+`refund_overlap`. Only an unposted, booked duplicate candidate can be dismissed
+through `POST /api/banking/review/:id/ignore-duplicate`. This preserves the
+staging record. Posting a conflicting refund returns HTTP 409 until resolved.
 
 ## Money lent to another person
 

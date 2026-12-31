@@ -473,7 +473,7 @@ describe('financial CRUD and analytics with PostgreSQL RLS', () => {
     expect(Number(feb.cashFlow[0].actualSpending)).toBe(0);
     expect(Number(feb.cashFlow[0].actualIncome)).toBe(0);
     await agentA.patch(`/api/transactions/${receipt}`).send({reimbursementAllocations:[{expenseId:hotel,amount:'80'},{expenseId:hotel,amount:'1'}]}).expect(400);
-    await agentA.patch(`/api/transactions/${receipt}`).send({reimbursementAllocations:[{expenseId:hotel,amount:'79'}]}).expect(400);
+    await agentA.patch(`/api/transactions/${receipt}`).send({reimbursementAllocations:[{expenseId:hotel,amount:'81'}]}).expect(400);
     await agentA.patch(`/api/transactions/${hotel}`).send({amount:'49'}).expect(400);
     await agentA.patch(`/api/transactions/${receipt}`).send({reimbursementAllocations:[{expenseId:hotel,amount:'40'},{expenseId:food,amount:'40'}]}).expect(200);
     expect(Number((await agentA.get(`/api/transactions/${hotel}`).expect(200)).body.data.netExpenseAmount)).toBe(60);

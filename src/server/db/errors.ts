@@ -8,10 +8,12 @@ interface PgErrorLike {
 export function translateDatabaseError(error: unknown): never {
   const pgError = error as PgErrorLike;
   const reimbursementErrors: Record<string, string> = {
-    reimbursement_split_invalid: 'Allocate the full repayment once, using positive amounts.',
+    reimbursement_split_invalid: 'Use positive amounts, one per expense, within the received payment.',
     reimbursement_original_invalid: 'Choose an active expense in the same currency.',
     reimbursement_amount_exceeded: 'Money paid back exceeds the remaining expense.',
     expense_has_reimbursements: 'Update or remove the linked repayments first.',
+    purchase_returns_exceeded: 'Refunds and repayments together exceed the purchase amount.',
+    refund_link_invalid: 'Update or remove the linked refund first.',
   };
   if (pgError.code === '23514' && pgError.constraint && reimbursementErrors[pgError.constraint]) {
     throw new ApiError(400, pgError.constraint, reimbursementErrors[pgError.constraint]!);

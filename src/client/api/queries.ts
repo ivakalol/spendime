@@ -60,6 +60,10 @@ export const useRestoreCategory = (id: string) => useDomainMutation<void, Catego
 export const usePermanentlyDeleteCategory = () => useDomainMutation<string, void>((id) => `/api/categories/${id}/permanent`, 'DELETE', [keys.categories, keys.transactions, keys.recurring, keys.dashboard, keys.events, ['banking']]);
 export const useCreateTransaction = () => useDomainMutation<TransactionCreateInput, Transaction>('/api/transactions', 'POST', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects, keys.events]);
 export const useUpdateTransaction = (id: string) => useDomainMutation<TransactionUpdateInput, Transaction>(`/api/transactions/${id}`, 'PATCH', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.recurring, keys.projects, keys.events, ['banking']]);
+export const useApplyRepayment = (id: string) => useDomainMutation<{expenseId:string; amount:string}, Transaction>(
+  `/api/transactions/${id}/repayment`, 'PATCH',
+  [keys.transactions, keys.accounts, keys.dashboard, keys.recurring, keys.projects, keys.events, ['banking']],
+);
 export const useCorrectBankDirection = (id: string) => useDomainMutation<{direction:'credit'|'debit'}, Transaction>(
   `/api/transactions/${id}/bank-direction`, 'PATCH',
   [keys.transactions, keys.accounts, keys.dashboard, keys.projects, keys.events, ['banking']],

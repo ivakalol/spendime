@@ -21,14 +21,14 @@ export function RepaymentDetails({ original, shares, amount, currency, initialEx
   const validMoney = (value: string) => /^\d+(?:[.,]\d{1,4})?$/.test(value);
   const total = validMoney(amount) ? units(amount.replace(',', '.')) : 0n;
   const allocated = shares.reduce((sum, item) => sum + (validMoney(item.amount) ? units(item.amount.replace(',', '.')) : 0n), 0n);
-  const invalid = mode === 'one' ? !original || singleInvalid : !shares.length || allocated !== total || shares.some(item => !item.expenseId || !validMoney(item.amount) || units(item.amount.replace(',', '.')) <= 0n || shareInvalid[shareKey(item)] !== false) || new Set(shares.map(item => item.expenseId)).size !== shares.length;
+  const invalid = mode === 'one' ? !original || singleInvalid : !shares.length || allocated > total || shares.some(item => !item.expenseId || !validMoney(item.amount) || units(item.amount.replace(',', '.')) <= 0n || shareInvalid[shareKey(item)] !== false) || new Set(shares.map(item => item.expenseId)).size !== shares.length;
   useEffect(() => { onValidityChange(Boolean(invalid)); }, [invalid, onValidityChange]);
   const changeShare = (index: number, changes: Partial<Share>) => onChange(null, shares.map((item, i) => i === index ? { ...item, ...changes } : item));
   return <div className="grid gap-3">
-    <Field label="What does this repayment cover?"><Select value={mode} onChange={event => { const next = event.target.value; setMode(next); onChange(null, next === 'several' ? [{ expenseId: '', amount }] : []); }}>
+    <Field label="What does this repayment cover?"><Select value={mode} onChange={event => { const next = event.target.value; setMode(next); onChange(next === 'one' ? shares[0]?.expenseId || null : null, next === 'several' ? [{ expenseId: original ?? '', amount }] : []); }}>
       <option value="one">{t('One expense')}</option><option value="several">{t('Several expenses')}</option>
     </Select></Field>
-    {mode === 'one' && <ExpenseLinkPicker value={original} initialExpense={initialExpense} amount={amount} currency={currency} creditedAmount={previous?.originalTransactionId === original ? previous?.amount ?? '0' : '0'} onValidityChange={setSingleInvalid} onChange={(id, expense) => onChange(id || null, [], expense?.categoryId)} />}
+    {mode === 'one' && <ExpenseLinkPicker value={original} initialExpense={initialExpense} amount={amount} currency={currency} creditedAmount={previous?.reimbursementAllocations?.find(old => old.expenseId === original)?.amount ?? (previous?.originalTransactionId === original ? previous?.amount ?? '0' : '0')} onValidityChange={setSingleInvalid} onChange={(id, expense) => onChange(id || null, [], expense?.categoryId)} />}
     {mode === 'several' && <>
       <p className="text-sm text-muted">{t('One bank transfer, several expenses. Enter how much was returned for each payment. Each original expense keeps its own category.')}</p>
       {shares.map((item, index) => <div key={index} className="grid gap-2 rounded-2xl border border-brand/10 p-3">
@@ -39,6 +39,7 @@ export function RepaymentDetails({ original, shares, amount, currency, initialEx
       <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={shares.length >= 100} onClick={() => onChange(null, [...shares, { expenseId: '', amount: allocated < total ? decimal(total - allocated) : '' }])}>{t('Add another expense')}</Button>
       <Button type="button" variant="ghost" disabled={!shares.length || total <= 0n} onClick={() => { const each = total / BigInt(shares.length); onChange(null, shares.map((item, i) => ({ ...item, amount: decimal(i === shares.length - 1 ? total - each * BigInt(i) : each) }))); }}>{t('Split equally')}</Button></div>
       <p aria-live="polite" className="text-sm font-semibold">{t('Left to allocate: {amount}', { amount: formatMoney(decimal(total - allocated), currency) })}</p>
+      {allocated > 0n && allocated < total && <p className="text-sm text-muted">{t('Select this payment again from another expense to use the rest.')}</p>}
     </>}
   </div>;
 }

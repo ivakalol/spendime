@@ -1,10 +1,12 @@
 import type pg from 'pg';
 
 export async function withTransaction<T>(
-  pool: pg.Pool,
+  source: pg.Pool | pg.PoolClient,
   operation: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
-  const client = await pool.connect();
+  // A caller holding a session advisory lock can reuse that idle client.
+  // Only release clients acquired here. Each operation still has its own BEGIN.
+  const client = 'release' in source ? source : await source.connect();
   try {
     await client.query('BEGIN');
     const result = await operation(client);
@@ -14,12 +16,12 @@ export async function withTransaction<T>(
     await client.query('ROLLBACK');
     throw error;
   } finally {
-    client.release();
+    if (client !== source) client.release();
   }
 }
 
 export async function withUserTransaction<T>(
-  pool: pg.Pool,
+  pool: pg.Pool | pg.PoolClient,
   userId: string,
   operation: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {

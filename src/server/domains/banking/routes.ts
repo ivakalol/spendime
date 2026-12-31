@@ -19,6 +19,15 @@ const countrySchema = z.string().regex(/^[A-Z]{2}$/).default('BG');
 const selectSchema = z.object({ country: countrySchema, name: z.string().min(1).max(160) }).strict();
 const linkSchema = z.object({ accountId: uuidSchema.nullable().default(null) }).strict();
 
+// Pairing replaces both ledger entries. Never undo manual corrections or linked repayments.
+const pairableLeg = `t.voided_at IS NULL AND NOT t.category_locked AND t.method='standard'
+  AND NOT t.is_lending AND t.income_months IS NULL AND t.amount=bt.amount AND t.currency=bt.currency
+  AND ((bt.direction='debit' AND t.kind='expense' AND t.source_account_id=l.account_id)
+    OR (bt.direction='credit' AND t.kind='income' AND t.destination_account_id=l.account_id))
+  AND NOT EXISTS (SELECT FROM reimbursement_shares WHERE expense_id=t.id)
+  AND NOT EXISTS (SELECT FROM bank_refund_links r JOIN transactions refund ON refund.id=r.refund_transaction_id
+    WHERE r.original_transaction_id=t.id AND refund.voided_at IS NULL)`;
+
 function providerError(error: unknown): never {
   if (error instanceof BankingProviderError) {
     if (error.code === 'EXPIRED_SESSION') throw new ApiError(409, 'bank_consent_expired', 'Bank access expired. Reconnect this bank.');
@@ -127,7 +136,7 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
           WHERE provider=$1 AND environment=$2 ORDER BY created_at DESC`,[bank.id,bank.environment])).rows;
       const links = (await client.query(`SELECT l.id,l.connection_id AS "connectionId",l.name,l.currency,
           l.account_id AS "accountId",l.reported_balance AS "reportedBalance",l.balance_as_of AS "balanceAsOf",
-          l.balance_status AS "balanceStatus",l.last_synced_at AS "lastSyncedAt",
+          l.balance_status AS "balanceStatus",l.last_synced_at AS "lastSyncedAt",l.sync_retry_at AS "syncRetryAt",
           l.link_mode AS "linkMode",l.automatic_post_after AS "automaticPostAfter",
           l.history_ignored_before::text AS "historyIgnoredBefore",
           (SELECT count(*)::integer FROM bank_transactions bt WHERE bt.bank_account_link_id=l.id
@@ -232,11 +241,11 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
       const prior = (await client.query<{ provider_session_id:string|null }>(
         'SELECT provider_session_id FROM bank_connections WHERE id=$1 FOR UPDATE',[attempt.connection_id])).rows[0]?.provider_session_id ?? null;
       await client.query(`UPDATE bank_connections SET provider_session_id=$2,status='active',
-        consent_expires_at=$3,error_code=NULL,next_sync_at=now() WHERE id=$1`, [attempt.connection_id, secrets!.encrypt(session.sessionId), session.expiresAt]);
+        consent_expires_at=$3,error_code=NULL,next_sync_at=now(),sync_lease_until=NULL WHERE id=$1`, [attempt.connection_id, secrets!.encrypt(session.sessionId), session.expiresAt]);
       for (const account of session.accounts) {
         await client.query(`INSERT INTO bank_account_links(user_id,connection_id,provider_account_id,identification_hash,name,currency)
           VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(connection_id,identification_hash) DO UPDATE SET
-          provider_account_id=excluded.provider_account_id,name=excluded.name`,
+          provider_account_id=excluded.provider_account_id,name=excluded.name,sync_retry_at=NULL`,
         [userId, attempt.connection_id, account.providerAccountId, account.identificationHash, account.name, account.currency]);
       }
       return prior;
@@ -257,7 +266,7 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
     const data = await inUserTransaction(pool, request, async (client, userId) => {
       const link = (await client.query<{ id: string; name: string; currency: string; account_id: string | null; connection_id:string }>(
         `SELECT l.id,l.name,l.currency,l.account_id,l.connection_id FROM bank_account_links l
-         JOIN bank_connections c ON c.id=l.connection_id AND c.status='active' WHERE l.id=$1 FOR UPDATE OF l`, [id])).rows[0];
+         JOIN bank_connections c ON c.id=l.connection_id AND c.status='active' WHERE l.id=$1 FOR UPDATE OF c,l`, [id])).rows[0];
       if (!link) throw new ApiError(404, 'not_found', 'Bank account was not found.');
       if (link.account_id) throw new ApiError(409, 'already_linked', 'This bank account is already linked.');
       let accountId = input.accountId;
@@ -310,7 +319,7 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
     const data = await inUserTransaction(pool,request,async (client) =>
       (await client.query(`SELECT bt.id,bt.bank_account_link_id AS "bankAccountLinkId",l.name AS "accountName",
         bt.direction,bt.amount,bt.currency,bt.occurred_on::text AS "occurredOn",bt.merchant,bt.description,bt.status,
-        bt.ledger_transaction_id AS "ledgerTransactionId",bt.proposed_amount AS "proposedAmount",
+        bt.ledger_transaction_id AS "ledgerTransactionId",bt.proposed_amount AS "proposedAmount",bt.review_reason AS "reviewReason",
         bt.proposed_currency AS "proposedCurrency",bt.proposed_occurred_on::text AS "proposedOccurredOn"
         FROM bank_transactions bt JOIN bank_account_links l ON l.id=bt.bank_account_link_id
         JOIN bank_connections c ON c.id=l.connection_id
@@ -338,22 +347,35 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
         JOIN bank_connections c ON c.id=l.connection_id
         WHERE bt.match_status='posted' AND bt.status='BOOK' AND bt.occurred_on>=current_date-interval '90 days'
           AND c.provider=$1 AND c.environment=$2
-          AND t.voided_at IS NULL AND NOT t.category_locked AND t.kind IN ('expense','income')
+          AND ${pairableLeg}
           AND NOT EXISTS(SELECT 1 FROM bank_transfer_pairs p WHERE p.debit_bank_transaction_id=bt.id OR p.credit_bank_transaction_id=bt.id)
         ORDER BY bt.occurred_on DESC LIMIT 200`,[bank.id,bank.environment])).rows);
     response.json({ data });
+  });
+
+  router.post('/review/:id/ignore-duplicate', origin, async (request,response) => {
+    const id = uuidSchema.parse(request.params.id);
+    await inUserTransaction(pool,request,async client=>{
+      const result = await client.query(`UPDATE bank_transactions SET match_status='ignored'
+        WHERE id=$1 AND match_status='review' AND review_reason='possible_duplicate'
+        AND ledger_transaction_id IS NULL AND status='BOOK'`,[id]);
+      if (!result.rowCount) throw new ApiError(409,'review_unavailable','This bank item is no longer awaiting duplicate review.');
+    });
+    response.json({data:{ignored:true}});
   });
 
   router.post('/review/:id/post', origin, async (request,response) => {
     const id = uuidSchema.parse(request.params.id);
     await inUserTransaction(pool,request,async (client,userId) => {
       const tx = (await client.query(`SELECT id FROM bank_transactions WHERE id=$1 AND match_status='review' AND status='BOOK'
-        AND ledger_transaction_id IS NULL`,[id])).rows[0];
+        AND ledger_transaction_id IS NULL FOR UPDATE`,[id])).rows[0];
       if (!tx) throw new ApiError(404,'not_found','Bank transaction was not found.');
       await client.query(`UPDATE bank_transactions SET match_status='new' WHERE id=$1`,[id]);
       await postStagedTransaction(client,userId,id);
-      const posted = await client.query(`SELECT id FROM bank_transactions WHERE id=$1 AND match_status='posted'`,[id]);
-      if (!posted.rowCount) throw new ApiError(409,'bank_currency_mismatch','This bank amount uses a different currency from the linked money account. Review it manually before posting.');
+      const posted = await client.query(`SELECT match_status,review_reason FROM bank_transactions WHERE id=$1`,[id]);
+      if (posted.rows[0]?.review_reason==='refund_overlap')
+        throw new ApiError(409,'purchase_returns_exceeded','Refunds and repayments together exceed the purchase amount.');
+      if (posted.rows[0]?.match_status!=='posted') throw new ApiError(409,'bank_currency_mismatch','This bank amount uses a different currency from the linked money account. Review it manually before posting.');
     });
     response.json({ data: { posted: true } });
   });
@@ -439,7 +461,8 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
         JOIN transactions t ON t.id=bt.ledger_transaction_id
         JOIN bank_connections c ON c.id=l.connection_id
         WHERE bt.id IN ($1,$2) AND bt.status='BOOK' AND bt.match_status='posted'
-          AND c.provider=$3 AND c.environment=$4 FOR UPDATE OF bt`,[debitId,creditId,bank.id,bank.environment]);
+          AND c.provider=$3 AND c.environment=$4 AND ${pairableLeg}
+          ORDER BY bt.id FOR UPDATE OF bt,t`,[debitId,creditId,bank.id,bank.environment]);
       const debit = result.rows.find((x:any)=>x.id===debitId && x.direction==='debit');
       const credit = result.rows.find((x:any)=>x.id===creditId && x.direction==='credit');
       if (!debit || !credit || !debit.account_id || !credit.account_id || debit.account_id===credit.account_id ||
@@ -506,8 +529,10 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
       catch { revocationConfirmed = false; }
     }
     await inUserTransaction(pool, request, async (client) => {
-      await client.query(`UPDATE bank_connections SET status='disconnected',provider_session_id=NULL,next_sync_at=NULL,
-        error_code=$2 WHERE id=$1`, [id,revocationConfirmed?null:'remote_revocation_unconfirmed']);
+      const disconnected = await client.query(`UPDATE bank_connections SET status='disconnected',provider_session_id=NULL,next_sync_at=NULL,
+        sync_lease_until=NULL,error_code=$2 WHERE id=$1 AND provider_session_id IS NOT DISTINCT FROM $3`,
+        [id,revocationConfirmed?null:'remote_revocation_unconfirmed',connection.provider_session_id]);
+      if (!disconnected.rowCount) throw new ApiError(409,'connection_changed','The bank connection changed. Refresh and try again.');
       await client.query(`DELETE FROM bank_auth_attempts WHERE connection_id=$1`, [id]);
     });
     response.status(204).send();

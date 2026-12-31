@@ -1,6 +1,7 @@
 # Spendime production deployment
 
-GitHub Actions runs the test suite against disposable PostgreSQL 16 on a hosted
+GitHub Actions runs `npm run test:deploy` (authentication, banking, repayments
+and account balance corrections) against disposable PostgreSQL 16 on a hosted
 Linux ARM64 runner. On `main`, a second hosted job builds and smoke-tests the
 ARM64 runtime image and publishes it to GHCR as `sha-<commit>`. The Pi pulls the
 registry digest reported by that push and uses it for both the app and banking
@@ -134,7 +135,8 @@ docker compose exec -T postgres sh -c \
 
 Confirm the named objects, grants, and RLS policies after applying the
 migration. For project budgets and events, review `015_project_budgets.sql`
-then `016_events.sql`, `017_spread_income.sql` and `018_recurring_payment_occurrences.sql` and confirm which are already present. The reimbursement
+then `016_events.sql`, `017_spread_income.sql`, `018_recurring_payment_occurrences.sql`,
+`019_partial_repayments.sql` and `020_bank_reconciliation.sql` and confirm which are already present. The reimbursement
 migration `011_reimbursements.sql` needs autocommit because it adds and then
 uses an enum value. Review transaction behavior per file.
 
@@ -160,7 +162,7 @@ docker compose up -d --build
 docker compose --profile test run --rm --build auth-test
 ```
 
-Use a dedicated local test database for integration tests. See
+Use `npm test` for the full suite with a dedicated local test database. See
 [authentication setup and testing](authentication.md) and
 [banking setup](banking-integration.md). Keep development volume resets scoped
 to disposable development stacks.

@@ -116,6 +116,7 @@ const listSchema = paginationSchema.extend({
   currency: currencySchema.optional(),
   projectLinkable: z.enum(['true', 'false']).optional(),
   spendingLinkable: z.enum(['true', 'false']).optional(),
+  repaymentFor: uuidSchema.optional(),
   search: z.string().trim().max(120).optional(),
   assetId: uuidSchema.optional(),
   liabilityId: uuidSchema.optional(),
@@ -139,6 +140,7 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
     const result = await inUserTransaction(pool, request, (client) => listTransactions(client, {
       limit: query.limit, offset: query.offset, from: query.from, to: query.to,
       uncategorized: query.uncategorized === 'true',
+      repaymentFor: query.repaymentFor,
       accountId: query.accountId, categoryId: query.categoryId, kind: query.kind,
       assetId: query.assetId, liabilityId: query.liabilityId, search: query.search, lending: query.lending === 'true' ? true : undefined,
       currency: query.currency, spendingLinkable: query.spendingLinkable === 'true' || query.projectLinkable === 'true',
@@ -173,6 +175,28 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
         ? setTransactionsEvent(client, userId, input.transactionIds, input.eventId)
         : setTransactionsCategory(client, input.transactionIds, input.categoryId));
       response.status(204).send();
+    } catch (error) { translateDatabaseError(error); }
+  });
+  router.patch('/:id/repayment', async (request, response) => {
+    const id = uuidSchema.parse(request.params.id);
+    const share = z.strictObject({ expenseId: uuidSchema, amount: positiveMoneySchema }).parse(request.body);
+    if (share.expenseId === id) throw new ApiError(400, 'invalid_expense', 'Choose an active expense in the same currency.');
+    try {
+      const data = await inUserTransaction(pool, request, async client => {
+        // Append against the current row, so concurrent selections cannot replace earlier shares.
+        // The trigger locks the original expenses and checks both limits in exact decimals.
+        const result = await client.query(`UPDATE transactions SET
+          kind='reimbursement', method='standard', income_months=NULL, recurring_rule_id=NULL,
+          original_transaction_id=CASE WHEN kind='income' AND amount=$2::numeric THEN $3::uuid END,
+          reimbursement_allocations=CASE WHEN kind='income' AND amount=$2::numeric THEN '[]'::jsonb
+            ELSE reimbursement_allocations || $4::jsonb END
+          WHERE id=$1 AND voided_at IS NULL AND (kind='income' OR
+            (kind='reimbursement' AND jsonb_array_length(reimbursement_allocations) BETWEEN 1 AND 99))
+          RETURNING id`, [id, share.amount, share.expenseId, JSON.stringify([share])]);
+        requireRow(result.rows[0]);
+        return requireRow(await getTransaction(client, id));
+      });
+      response.json({data});
     } catch (error) { translateDatabaseError(error); }
   });
   router.patch('/:id/bank-direction', async (request, response) => {

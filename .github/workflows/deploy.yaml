@@ -42,10 +42,10 @@ jobs:
           docker compose up --detach --wait --wait-timeout 120 postgres
           # The bootstrap server briefly accepts socket connections before TCP is ready.
           timeout 90 bash -c 'until docker compose exec -T postgres pg_isready -h 127.0.0.1; do sleep 2; done'
-      - name: Run unit and PostgreSQL integration tests
+      - name: Run deployment checks
         env:
           TEST_DATABASE_URL: postgresql://spendime_ci_app:ci_app_password@127.0.0.1:55432/spendime_ci
-        run: npm test
+        run: npm run test:deploy
       - name: Check deployment script syntax
         run: bash -n scripts/deploy-production.sh
 

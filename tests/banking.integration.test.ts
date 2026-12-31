@@ -579,6 +579,168 @@ describe('banking sandbox lifecycle and financial integrity',()=>{
     });
   });
 
+  it('keeps reference-free imports stable and sends uncertain duplicates to review',async()=>{
+    const source = new MockBank();
+    const payment = {...tx('no-ref','debit','41.90','EUR','Bakery'),entryReference:null};
+    const imported = async () => withUserTransaction(pool,userA,async client=>
+      (await client.query(`SELECT identity_key,match_status,ledger_transaction_id FROM bank_transactions
+        WHERE bank_account_link_id=$1 AND merchant='Bakery' AND ledger_transaction_id IS NOT NULL ORDER BY id`,[eurLink])).rows);
+    const sync = () => syncConnection(pool,source,secrets,userA,connectionId,true);
+    source.entries.set('A-eur',[payment]);
+    expect(await sync()).toMatchObject({created:1});
+    const original = await imported();
+    await withUserTransaction(pool,userA,client=>client.query(
+      "UPDATE bank_transactions SET identity_key='fp:legacy:1' WHERE ledger_transaction_id=$1",[original[0].ledger_transaction_id]));
+    source.entries.set('A-eur',[{...payment,amount:'41.9000'}]);
+    expect(await sync()).toMatchObject({created:0,duplicatesSkipped:1});
+    expect((await imported())[0].identity_key).toBe('fp:legacy:1');
+    source.entries.set('A-eur',[{...payment,description:'Revised bank wording'}]);
+    expect(await sync()).toMatchObject({review:1,created:0});
+    const review=(await a.get('/api/banking/review').expect(200)).body.data.find((item:any)=>item.merchant==='Bakery');
+    expect(review.reviewReason).toBe('possible_duplicate');
+    await a.post(`/api/banking/review/${review.id}/ignore-duplicate`).set('Origin',origin).expect(200);
+    expect(await sync()).toMatchObject({review:0,created:0});
+    expect(await imported()).toHaveLength(1);
+    const stable = {...payment,merchant:'Coffee',amount:'42.17',providerTransactionId:'unique-coffee'};
+    source.entries.set('A-eur',[stable]);
+    expect(await sync()).toMatchObject({created:1});
+    source.entries.set('A-eur',[{...stable,description:'Different wording',amount:'42.1700'}]);
+    expect(await sync()).toMatchObject({created:0,review:0});
+    source.entries.set('A-eur',[{...stable,providerTransactionId:'second-coffee'},stable]);
+    expect(await sync()).toMatchObject({created:1});
+    source.entries.set('A-eur',[stable,{...stable,providerTransactionId:'second-coffee'}]);
+    expect(await sync()).toMatchObject({created:0});
+    const same = {...payment,amount:'43.21',merchant:'Bus'};
+    source.pages.set('A-eur',[[same],[same]]);
+    expect(await sync()).toMatchObject({created:2});
+    expect(await sync()).toMatchObject({created:0,duplicatesSkipped:2});
+    source.pages.set('A-eur',[[{...same,providerTransactionId:'bus-1'}],[same,same]]);
+    expect(await sync()).toMatchObject({created:1,duplicatesSkipped:2});
+    expect(await sync()).toMatchObject({created:0,duplicatesSkipped:3});
+  });
+
+  it('enforces a shared refund and repayment limit in either order and on edits',async()=>{
+    const source = new MockBank();
+    const sync = () => syncConnection(pool,source,secrets,userA,connectionId,true);
+    source.entries.set('A-eur',[tx('purchase-r','debit','20','EUR','Returns store'),tx('friend-r','credit','10','EUR','Returns friend')]);
+    await sync();
+    const id = (reference:string) => withUserTransaction(pool,userA,async client=>
+      (await client.query('SELECT ledger_transaction_id FROM bank_transactions WHERE bank_account_link_id=$1 AND entry_reference=$2',
+        [eurLink,reference])).rows[0].ledger_transaction_id);
+    const purchase=await id('purchase-r'), receipt=await id('friend-r');
+    const pay = (amount:string) => a.patch(`/api/transactions/${receipt}/repayment`).send({expenseId:purchase,amount});
+    await pay('10').expect(200);
+    source.entries.set('A-eur',[tx('refund-r','credit','15','EUR','Returns store'),tx('other-r','debit','33.12','EUR','Unrelated store')]);
+    expect(await sync()).toMatchObject({review:1,created:1});
+    expect(await id('refund-r')).toBeNull();
+    const conflict=(await a.get('/api/banking/review').expect(200)).body.data.find((item:any)=>item.merchant==='Returns store');
+    expect(conflict.reviewReason).toBe('refund_overlap');
+    const post=()=>a.post(`/api/banking/review/${conflict.id}/post`).set('Origin',origin);
+    await post().expect(409);
+    await a.patch(`/api/transactions/${receipt}`).send({kind:'income',originalTransactionId:null}).expect(200);
+    await post().expect(200);
+    const refund=await id('refund-r');
+    expect((await a.get(`/api/transactions/${refund}`)).body.data.kind).toBe('refund');
+    expect(Number((await a.get(`/api/transactions/${purchase}`)).body.data.repaymentCapacity)).toBe(5);
+    await pay('5.0001').expect(400).expect(({body})=>expect(body.error.code).toBe('purchase_returns_exceeded'));
+    await pay('5').expect(200);
+    await a.patch(`/api/transactions/${refund}`).send({amount:'16'}).expect(400);
+    await a.patch(`/api/transactions/${purchase}`).send({amount:'19'}).expect(400);
+    await a.delete(`/api/transactions/${refund}`).expect(204);
+    expect(Number((await a.get(`/api/transactions/${purchase}`)).body.data.repaymentCapacity)).toBe(15);
+  });
+
+  it('continues past the first failed account, retries individually and stops at a shared rate limit',async()=>{
+    const source = new MockBank();
+    const links=await withUserTransaction(pool,userA,async client=>(await client.query(
+      'SELECT id,provider_account_id,currency FROM bank_account_links WHERE connection_id=$1 ORDER BY id',[connectionId])).rows);
+    const [failed,healthy]=links;
+    source.outageAccounts.add(failed.provider_account_id);
+    source.entries.set(healthy.provider_account_id,[tx('healthy-after-outage','debit','38.12',healthy.currency,'Healthy account')]);
+    await expect(syncConnection(pool,source,secrets,userA,connectionId,true)).rejects.toThrow('mock outage');
+    expect(source.requests.map(r=>r.id)).toEqual([failed.provider_account_id,healthy.provider_account_id]);
+    const data=(await a.get('/api/banking/connections')).body.data.find((item:any)=>item.id===connectionId);
+    expect(data.accounts.find((x:any)=>x.id===failed.id).syncRetryAt).toBeTruthy();
+    expect(data.accounts.find((x:any)=>x.id===healthy.id).syncRetryAt).toBeNull();
+    await withUserTransaction(pool,userA,async client=>{
+      expect((await client.query("SELECT match_status FROM bank_transactions WHERE entry_reference='healthy-after-outage'")).rows[0].match_status).toBe('posted');
+      await client.query('UPDATE bank_account_links SET sync_retry_at=now() WHERE id=$1',[failed.id]);
+      await client.query('UPDATE bank_connections SET next_sync_at=now() WHERE id=$1',[connectionId]);
+    });
+    source.outageAccounts.clear();
+    source.requests=[];
+    await syncConnection(pool,source,secrets,userA,connectionId);
+    expect(source.requests.map(r=>r.id)).toEqual([failed.provider_account_id]);
+    source.requests=[];
+    source.rateLimited=true;
+    await expect(syncConnection(pool,source,secrets,userA,connectionId,true)).rejects.toMatchObject({httpStatus:429});
+    expect(source.requests).toHaveLength(1);
+  });
+
+  it('uses one bank credit for two purchases on separate saves and survives a resync', async () => {
+    const records = [tx('meal-small','debit','10','EUR','Meal A'),tx('meal-large','debit','20','EUR','Meal B'),
+      tx('friend-credit','credit','15','EUR','Revolut friend')];
+    bank.entries.set('A-eur',records);
+    await syncConnection(pool,bank,secrets,userA,connectionId,true);
+    const ledger = async (reference:string) => withUserTransaction(pool,userA,async client =>
+      (await client.query('SELECT ledger_transaction_id FROM bank_transactions WHERE bank_account_link_id=$1 AND entry_reference=$2',
+        [eurLink,reference])).rows[0].ledger_transaction_id);
+    const small = await ledger('meal-small'), large = await ledger('meal-large'), receipt = await ledger('friend-credit');
+    const read = async (id:string) => (await a.get(`/api/transactions/${id}`).expect(200)).body.data;
+    const balance = async () => (await a.get(`/api/accounts/${eurAccount}`).expect(200)).body.data.currentBalance;
+    const choices = async (id:string) => (await a.get(`/api/transactions?repaymentFor=${id}&currency=EUR&search=Revolut%20friend`).expect(200)).body.data;
+    const initial = await balance();
+    const path = `/api/transactions/${receipt}/repayment`;
+    expect(await choices(small)).toHaveLength(1);
+    await b.patch(path).send({expenseId:small,amount:'5'}).expect(404);
+    await a.patch(path).send({expenseId:small,amount:'5'}).expect(200);
+    expect(Number((await read(small)).netExpenseAmount)).toBe(5);
+    const candidates = (await a.get('/api/banking/transfers/candidates').expect(200)).body.data;
+    expect(candidates.some((item:any)=>item.merchant==='Meal A')).toBe(false);
+    expect(await choices(small)).toHaveLength(0);
+    await syncConnection(pool,bank,secrets,userA,connectionId,true);
+    expect(Number((await choices(large))[0].availableRepayment)).toBe(10);
+    await a.patch(path).send({expenseId:small,amount:'1'}).expect(400);
+    await a.patch(path).send({expenseId:large,amount:'10.0001'}).expect(400);
+    await a.patch(path).send({expenseId:large,amount:'10'}).expect(200);
+    expect(await choices(large)).toHaveLength(0);
+    expect(Number((await read(large)).netExpenseAmount)).toBe(10);
+    expect(await read(receipt)).toMatchObject({kind:'reimbursement',bankSynced:true,
+      reimbursementAllocations:[{expenseId:small,amount:'5'},{expenseId:large,amount:'10'}]});
+    expect(await balance()).toBe(initial);
+    bank.entries.set('A-eur',[{...records[0]!,status:'CNCL'},tx('after-cancel','debit','17.47','EUR','Later')]);
+    expect(await syncConnection(pool,bank,secrets,userA,connectionId,true)).toMatchObject({review:1,created:1});
+    expect((await read(small)).voidedAt).toBeNull();
+    bank.entries.set('A-eur',[]);
+  });
+
+  it('retries incomplete history without advancing the date and rejects repeated page tokens',async()=>{
+    await withUserTransaction(pool,userA,client=>client.query('UPDATE bank_account_links SET last_synced_at=NULL WHERE id=$1',[eurLink]));
+    const provider = new MockBank();
+    const original = provider.transactions.bind(provider);
+    provider.transactions = async (id,options) => id==='A-eur'
+      ? {transactions:[tx('partial-page','debit','19.12','EUR','Incomplete')],next:'same'}
+      : original(id,options);
+    await expect(syncConnection(pool,provider,secrets,userA,connectionId,true)).rejects.toMatchObject({code:'WRONG_CONTINUATION_KEY'});
+    bank.requests=[];
+    const single = createPool(config.databaseUrl,1);
+    try { await syncConnection(single,bank,secrets,userA,connectionId,true); }
+    finally { await single.end(); }
+    expect(bank.requests.find(item=>item.id==='A-eur')!.options.from).toBeUndefined();
+  });
+
+  it('retries temporary session errors and never reactivates a disconnected session',async()=>{
+    const provider = new MockBank();
+    const temporary: BankingProvider = Object.assign(provider,{sessionStatus:async ()=>'error' as const});
+    await expect(syncConnection(pool,temporary,secrets,userA,secondId,true)).rejects.toMatchObject({code:'provider_unavailable'});
+    provider.sessionStatus=async()=>{
+      await a.post(`/api/banking/connections/${secondId}/disconnect`).set('Origin',origin).expect(204);
+      throw new Error('outage after disconnect');
+    };
+    await expect(syncConnection(pool,provider,secrets,userA,secondId,true)).rejects.toThrow('outage after disconnect');
+    expect((await a.get('/api/banking/connections').expect(200)).body.data.find((x:any)=>x.id===secondId)).toMatchObject({status:'disconnected',nextSyncAt:null});
+  });
+
   it('expires consent and disconnects without deleting imported ledger entries',async()=>{
     bank.expired=true;
     await expect(syncConnection(pool,bank,secrets,userA,connectionId,true)).rejects.toMatchObject({code:'EXPIRED_SESSION'});
@@ -589,7 +751,8 @@ describe('banking sandbox lifecycle and financial integrity',()=>{
     expect((await a.get('/api/banking/connections').expect(200)).body.data.find((x:any)=>x.id===connectionId).status).toBe('disconnected');
     await a.delete(`/api/banking/connections/${connectionId}/data`).set('Origin',origin).expect(204);
     expect((await a.get('/api/banking/connections').expect(200)).body.data).toHaveLength(1);
-    await a.post(`/api/banking/connections/${secondId}/disconnect`).set('Origin',origin).expect(204);
+    if ((await a.get('/api/banking/connections')).body.data[0].status!=='disconnected')
+      await a.post(`/api/banking/connections/${secondId}/disconnect`).set('Origin',origin).expect(204);
     await a.delete(`/api/banking/connections/${secondId}/data`).set('Origin',origin).expect(204);
     expect((await a.get('/api/banking/connections').expect(200)).body.data).toEqual([]);
     const after=await a.get('/api/transactions?limit=100').expect(200);
