@@ -11,7 +11,7 @@ import {
   timestampSchema, uuidSchema,
 } from '../../validation/common.js';
 import type { TransactionWrite } from './model.js';
-import { getTransaction, listTransactions, voidTransaction } from './repository.js';
+import { getTransaction, listTransactions, reverseTransaction } from './repository.js';
 import { createTransaction, editTransaction, setTransactionsCategory } from './service.js';
 import { ruleSchema, validateReferences as validateRuleReferences } from '../recurring/routes.js';
 import { createRule } from '../recurring/repository.js';
@@ -214,7 +214,7 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
           original_transaction_id=CASE WHEN kind='income' AND amount=$2::numeric THEN $3::uuid END,
           reimbursement_allocations=CASE WHEN kind='income' AND amount=$2::numeric THEN '[]'::jsonb
             ELSE reimbursement_allocations || $4::jsonb END
-          WHERE id=$1 AND voided_at IS NULL AND NOT remainder_is_income AND (kind='income' OR
+          WHERE id=$1 AND voided_at IS NULL AND recurring_due_on IS NULL AND NOT remainder_is_income AND (kind='income' OR
             (kind='reimbursement' AND jsonb_array_length(reimbursement_allocations) BETWEEN 1 AND 99))
           RETURNING id`, [id, share.amount, share.expenseId, JSON.stringify([share]),remainderIsIncome]);
         requireRow(result.rows[0]);
@@ -278,7 +278,7 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
     const id = uuidSchema.parse(request.params.id);
     const reason = z.string().trim().max(250).optional().parse(request.query.reason) ?? null;
     try {
-      const success = await inUserTransaction(pool, request, (client) => voidTransaction(client, id, reason));
+      const success = await inUserTransaction(pool, request, (client) => reverseTransaction(client, id, reason));
       requireRow(success ? true : undefined);
       response.status(204).send();
     } catch (error) { translateDatabaseError(error); }

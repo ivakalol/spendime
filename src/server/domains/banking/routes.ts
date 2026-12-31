@@ -316,6 +316,8 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
   });
 
   router.get('/review', async (request,response) => {
+    const {limit,offset}=z.object({limit:z.coerce.number().int().min(1).max(200).default(200),
+      offset:z.coerce.number().int().min(0).max(2147483647).default(0)}).parse(request.query);
     const data = await inUserTransaction(pool,request,async (client) =>
       (await client.query(`SELECT bt.id,bt.bank_account_link_id AS "bankAccountLinkId",l.name AS "accountName",
         bt.direction,bt.amount,bt.currency,bt.occurred_on::text AS "occurredOn",bt.merchant,bt.description,bt.status,
@@ -324,7 +326,7 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
         FROM bank_transactions bt JOIN bank_account_links l ON l.id=bt.bank_account_link_id
         JOIN bank_connections c ON c.id=l.connection_id
         WHERE bt.match_status='review' AND c.provider=$1 AND c.environment=$2
-        ORDER BY bt.occurred_on DESC LIMIT 200`,[bank.id,bank.environment])).rows);
+        ORDER BY bt.occurred_on DESC,bt.id LIMIT $3 OFFSET $4`,[bank.id,bank.environment,limit,offset])).rows);
     response.json({ data });
   });
 
@@ -475,12 +477,13 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
       let debitLedger: string;
       let creditLedger: string;
       const sameCurrency=debit.currency===credit.currency;
+      const groupId=randomUUID();
       if (sameCurrency && debit.amount!==credit.amount) {
         const confirmed=await client.query('SELECT 1 WHERE $1::numeric-$2::numeric=$3::numeric AND $3::numeric>0',[debit.amount,credit.amount,fee]);
         if(!confirmed.rowCount) throw new ApiError(409,'fee_required','Confirm the exact transfer fee first.');
-        await client.query(`INSERT INTO transactions(user_id,kind,source_account_id,amount,currency,occurred_at,description)
-          VALUES($1,'expense',$2,$3,$4,($5::date+time '12:00') AT TIME ZONE (SELECT timezone FROM users WHERE id=$1),'Bank transfer fee')`,
-          [userId,debit.account_id,fee,debit.currency,debit.occurred_on]);
+        await client.query(`INSERT INTO transactions(user_id,kind,source_account_id,amount,currency,occurred_at,description,transfer_group_id)
+          VALUES($1,'expense',$2,$3,$4,($5::date+time '12:00') AT TIME ZONE (SELECT timezone FROM users WHERE id=$1),'Bank transfer fee',$6)`,
+          [userId,debit.account_id,fee,debit.currency,debit.occurred_on,groupId]);
         debit.amount=credit.amount;
       }
       if (sameCurrency && String(debit.occurred_on)===String(credit.occurred_on)) {
@@ -503,7 +506,8 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
       }
       await client.query(`UPDATE bank_transactions SET ledger_transaction_id=$2,classification_source='transfer' WHERE id=$1`,[debitId,debitLedger]);
       await client.query(`UPDATE bank_transactions SET ledger_transaction_id=$2,classification_source='transfer' WHERE id=$1`,[creditId,creditLedger]);
-      await client.query(`INSERT INTO bank_transfer_pairs(user_id,debit_bank_transaction_id,credit_bank_transaction_id) VALUES($1,$2,$3)`,[userId,debitId,creditId]);
+      await client.query('UPDATE transactions SET transfer_group_id=$1 WHERE id IN ($2,$3)',[groupId,debitLedger,creditLedger]);
+      await client.query(`INSERT INTO bank_transfer_pairs(id,user_id,debit_bank_transaction_id,credit_bank_transaction_id) VALUES($1,$2,$3,$4)`,[groupId,userId,debitId,creditId]);
       return { paired: true, crossCurrency: debit.currency!==credit.currency };
     });
     response.json({ data });

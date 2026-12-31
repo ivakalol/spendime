@@ -31,6 +31,7 @@ export interface Transaction {
   incomeMonths?: number | null; loanDueOn?: string | null;
   outstandingAmount?: string | null;
   reimbursementAllocations?: Array<{expenseId:string;amount:string}>;
+  transferGroupId?: string|null; recurringDueOn?: string|null;
   remainderIsIncome?: boolean;
   availableRepayment?: DecimalString | null;
   repaymentCapacity?: DecimalString | null;

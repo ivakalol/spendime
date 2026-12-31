@@ -25,7 +25,7 @@ export async function listRules(client: pg.PoolClient, includeInactive:boolean) 
       ORDER BY n LIMIT 1
     ) AS "nextUnpaidOn" FROM (${SELECT} WHERE ($1::boolean OR is_active)) r ORDER BY "isActive" DESC,"nextUnpaidOn",name`,
     [includeInactive],
-  )).rows;
+  )).rows.map(row=>({...row,completed:row.nextUnpaidOn===null})).filter(row=>includeInactive||!row.completed);
 }
 export async function getRule(client:pg.PoolClient,id:string):Promise<any|undefined>{
   return (await client.query(`${SELECT} WHERE id=$1`,[id])).rows[0];

@@ -622,6 +622,7 @@ describe('financial CRUD and analytics with PostgreSQL RLS', () => {
     await agentA.patch('/api/transactions/'+credit+'/refund').send({expenseId}).expect(200);
     const report=(await agentA.get('/api/dashboard?timeframe=monthly&anchor=2042-06-03').expect(200)).body.data.cashFlow[0];
     expect([report.actualIncome,report.actualSpending,report.ordinaryNetCashFlow].map(Number)).toEqual([20,18,2]);
+    expect((await agentA.get('/api/transactions?kind=income&from=2042-06-01T00:00:00Z').expect(200)).body.data.some((r:any)=>r.remainderIsIncome)).toBe(true);
     await agentA.patch('/api/transactions/'+credit+'/refund').send({expenseId:null}).expect(200);
   });
 
@@ -635,6 +636,7 @@ describe('financial CRUD and analytics with PostgreSQL RLS', () => {
       const paid=await agentA.post('/api/recurring-rules/'+id+'/occurrences/2043-01-31/payment')
         .send({sourceAccountId:rule.sourceAccountId??cashId,occurredAt:'2043-01-30T12:00:00Z'}).expect(200);
       expect(await next()).toBe('2043-02-28');
+      await agentA.patch('/api/transactions/'+paid.body.data.id).send({amount:'12'}).expect(409);
       await agentA.delete('/api/transactions/'+paid.body.data.id).expect(204);
       expect(await next()).toBe('2043-01-31');
     }

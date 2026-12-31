@@ -768,6 +768,11 @@ describe('banking sandbox lifecycle and financial integrity',()=>{
     await pair('1.25').expect(200);
     expect((await legs()).map(x=>[x.posted,Number(x.amount)])).toEqual([[today,50],[yesterday,50]]);
     expect(Number((await a.get('/api/transactions?search=Bank%20transfer%20fee')).body.data[0].amount)).toBe(1.25);
+    const paired=await legs();
+    await a.delete('/api/transactions/'+paired[0].ledger).expect(204);
+    for (const id of [connectionId,secondId]) await syncConnection(pool,source,secrets,userA,id,true);
+    expect(await legs()).toHaveLength(0);
+    expect((await a.get('/api/transactions?search=Bank%20transfer%20fee')).body.data).toHaveLength(0);
   });
 
   it('retries temporary session errors and never reactivates a disconnected session',async()=>{

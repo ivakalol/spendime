@@ -1,6 +1,9 @@
 // English message keys and their Bulgarian interface labels. User-entered content is never translated.
 export const bulgarianMessages: Readonly<Record<string, string>> = {
   "Transaction": "Транзакция",
+  "Reverse both transfer legs and any linked fee?": "Да сторнирам ли двете страни на превода и свързаната такса?",
+  "Reverse this entry and ignore this bank movement on future syncs?": "Да сторнирам ли записа и да пропускам операцията при бъдещи синхронизации?",
+  "Reverse the linked payment before changing its amount or type.": "Сторнирай свързаното плащане, преди да промениш сумата или вида.",
   "Completed": "Завършено",
   "Scheduled transactions": "Планирани транзакции",
   "Mark as received": "Отбележи като получено",

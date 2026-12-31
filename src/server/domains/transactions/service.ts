@@ -83,7 +83,11 @@ export async function editTransaction(
   if (!current) return undefined;
   if (current.voidedAt) throw new ApiError(409, 'transaction_voided', 'A voided transaction cannot be edited.');
   const convertingToTransfer = current.kind === 'expense' && input.kind === 'transfer';
-  if (current.bankSynced && (input.currency!==current.currency ||
+  if ((current.recurringDueOn || current.transferGroupId) && !(await client.query(
+    'SELECT 1 FROM transactions WHERE id=$1 AND amount=$2 AND currency=$3 AND kind=$4 AND recurring_rule_id IS NOT DISTINCT FROM $5',
+    [id,input.amount,input.currency,input.kind,input.recurringRuleId])).rowCount)
+    throw new ApiError(409,'locked_payment','Reverse the linked payment before changing its amount or type.');
+  if ((current.bankSynced || current.transferGroupId) && (input.currency!==current.currency ||
       input.amount.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/,'') !== current.amount.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/,'') ||
       current.sourceAccountId!==input.sourceAccountId || (!convertingToTransfer && current.destinationAccountId!==input.destinationAccountId))) {
     throw new ApiError(400,'bank_movement_locked','The imported amount and bank account are locked.');

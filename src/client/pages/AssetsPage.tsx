@@ -78,8 +78,14 @@ function CreateAsset({ open, onClose }: { open: boolean; onClose: () => void }) 
 
 function AssetDetail({ asset, onClose }: { asset: Asset; onClose: () => void }) {
   const {t}=useLanguage();
-  const contributions = useAssetContributions(asset.id);
-  const valuations = useAssetValuations(asset.id);
+  const [cp,setCp]=useState(0), [vp,setVp]=useState(0);
+  const pager=(page:number,setPage:(n:number)=>void,total=0)=> (page>0 || total>25) && <div className="flex items-center justify-between">
+    <Button type="button" variant="ghost" disabled={!page} onClick={()=>setPage(page-1)}>{t('Previous')}</Button>
+    <span>{page+1} / {Math.ceil(total/25)}</span>
+    <Button type="button" variant="ghost" disabled={(page+1)*25>=total} onClick={()=>setPage(page+1)}>{t('Next')}</Button>
+  </div>;
+  const contributions = useAssetContributions(asset.id,cp);
+  const valuations = useAssetValuations(asset.id,vp);
   const accounts = useAccounts(false);
   const me = useMe();
   const timezone = me.data?.timezone ?? browserTimezone() ?? DEFAULT_TIMEZONE;
@@ -116,10 +122,11 @@ function AssetDetail({ asset, onClose }: { asset: Asset; onClose: () => void }) 
       <div className="grid grid-cols-2 gap-3"><Summary label="Contributed principal" value={formatMoney(latest.cumulativePrincipal, latest.currency)} /><Summary label="Market value" value={formatMoney(latest.currentValue, latest.currency)} /><Summary label="Absolute gain/loss" value={formatMoney(latest.absoluteReturn, latest.currency)} /><Summary label="Simple return" value={formatPercent(latest.percentageReturn)} /></div>
       {valuations.isPending ? <LoadingState label="Loading valuation history…"/> : valuations.isError ? <ErrorState error={valuations.error} retry={()=>valuations.refetch()}/> : valuationChart.length > 0 && <Card><h3 className="text-sm font-semibold">{t('Valuation history')}</h3><div className="mt-3 h-40"><ResponsiveContainer><AreaChart data={valuationChart}><XAxis dataKey="date" tick={{ fontSize: 10 }} /><Tooltip formatter={(_, __, entry) => formatMoney(String(entry.payload.exact), latest.currency)} /><Area isAnimationActive={false} dataKey="value" stroke="#27846f" fill="#27846f33" /></AreaChart></ResponsiveContainer></div></Card>}
       <div><h3 className="mb-2 text-sm font-semibold">{t('Contribution history')}</h3>{contributions.isPending ? <LoadingState /> : contributions.isError ? <ErrorState error={contributions.error} retry={()=>contributions.refetch()} /> : !contributions.data?.data.length ? <p className="py-4 text-sm text-muted">{t("No contributions recorded yet. Use Contribute to add one.")}</p> : <div className="grid gap-2">{contributions.data?.data.map((item) => <div key={item.id} className={`flex flex-wrap items-start justify-between gap-2 rounded-2xl bg-white p-3 ${item.voidedAt ? 'opacity-50' : ''}`}><div><p className="money-value text-sm font-semibold">{formatMoney(item.amount, item.currency)}</p><p className="text-xs text-muted">{formatInTimezone(item.contributedAt, timezone)}</p></div><Badge tone={item.transactionId ? 'info' : 'neutral'}>{item.transactionId ? t("Account purchase") : t("Principal only")}</Badge></div>)}</div>}</div>
+      {pager(cp,setCp,contributions.data?.meta.total)}
       {!latest.isArchived && <><FormError error={archive.error}/><Button variant="danger" loading={archive.isPending} onClick={() => archive.mutate(latest.id, { onSuccess: onClose })}><Archive className="size-4" />{t("Archive asset")}</Button></>}
     </div>}
 
-    {tab === 'contribute' && <form className="mt-5 grid gap-4" onSubmit={(event) => { event.preventDefault(); addContribution.mutate({ amount, currency: latest.currency, contributedAt: zonedInputToIso(when, timezone), note: note || null, sourceAccountId: account || null, ...(current ? { currentValue: current } : {}) }, { onSuccess: () => setTab('overview') }); }}>
+    {tab === 'contribute' && <form className="mt-5 grid gap-4" onSubmit={(event) => { event.preventDefault(); addContribution.mutate({ amount, currency: latest.currency, contributedAt: zonedInputToIso(when, timezone), note: note || null, sourceAccountId: account || null, ...(current ? { currentValue: current } : {}) }, { onSuccess: () => {setCp(0);setVp(0);setTab('overview')} }); }}>
       <Field label="Contribution"><Input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
       <Field label="Source account" hint="Optional. Selecting one also creates an asset-purchase cash transaction."><Select value={account} onChange={(event) => setAccount(event.target.value)}><option value="">{t("Principal only — no cash transaction")}</option>{accounts.data?.filter((item) => item.currency === latest.currency).map((item) => <option translate="no" key={item.id} value={item.id}>{item.name}</option>)}</Select></Field>
       <Field label="Current market value" hint="Leave blank to increase the estimated value by the contribution."><Input inputMode="decimal" value={current} onChange={(event) => setCurrent(event.target.value)} /></Field>
@@ -129,7 +136,7 @@ function AssetDetail({ asset, onClose }: { asset: Asset; onClose: () => void }) 
     </form>}
 
     {tab === 'value' && <div className="mt-5 grid gap-5">
-      <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); if (editingValuation) { updateValuation.mutate({ value, note: note || null }, { onSuccess: () => chooseValuation(null) }); } else { addValuation.mutate({ value, valuedAt: zonedInputToIso(when, timezone), note: note || null, setAsCurrent: true }, { onSuccess: () => setTab('overview') }); } }}>
+      <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); if (editingValuation) { updateValuation.mutate({ value, note: note || null }, { onSuccess: () => chooseValuation(null) }); } else { addValuation.mutate({ value, valuedAt: zonedInputToIso(when, timezone), note: note || null, setAsCurrent: true }, { onSuccess: () => {setCp(0);setVp(0);setTab('overview')} }); } }}>
         {editingValuation && <div className="flex items-center justify-between rounded-2xl bg-brand/[.06] px-3 py-2 text-sm"><span>{t('Editing')} {formatInTimezone(editingValuation.valuedAt, timezone)}</span><Button type="button" variant="ghost" className="size-11 min-h-11 shrink-0 px-0" onClick={() => chooseValuation(null)} aria-label={t('Cancel valuation edit')}><X className="size-4" /></Button></div>}
         <Field label={editingValuation ? 'Valuation' : 'Current market value'}><Input inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} required /></Field>
         {!editingValuation && <Field label={`${t('Valued at')} · ${timezone}`}><Input type="datetime-local" value={when} onChange={(event) => setWhen(event.target.value)} required /></Field>}
@@ -138,6 +145,7 @@ function AssetDetail({ asset, onClose }: { asset: Asset; onClose: () => void }) 
         <div className="modal-actions"><Button className="w-full" loading={editingValuation ? updateValuation.isPending : addValuation.isPending}><ArrowDownUp className="size-4" />{editingValuation ? t("Save valuation") : t("Record valuation")}</Button></div>
       </form>
       <div><h3 className="mb-2 text-sm font-semibold">{t('Valuation history')}</h3><div className="grid gap-2">{valuations.data?.data.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white p-3 [&>div]:min-w-0 [&_p]:break-words"><div><p className="money-value text-sm font-semibold">{formatMoney(item.value, latest.currency)}</p><p className="text-xs text-muted">{formatInTimezone(item.valuedAt, timezone)}{item.note ? ` · ${item.note}` : ''}</p></div>{!latest.isArchived && <Button type="button" variant="ghost" className="size-11 min-h-11 shrink-0 px-0" onClick={() => chooseValuation(item)} aria-label={t('Edit valuation from {date}', {date: formatInTimezone(item.valuedAt, timezone)})}><Pencil className="size-4" /></Button>}</div>)}</div></div>
+      {pager(vp,setVp,valuations.data?.meta.total)}
     </div>}
   </Modal>;
 }

@@ -136,7 +136,7 @@ docker compose exec -T postgres sh -c \
 Confirm the named objects, grants, and RLS policies after applying the
 migration. For project budgets and events, review `015_project_budgets.sql`
 then `016_events.sql`, `017_spread_income.sql`, `018_recurring_payment_occurrences.sql`,
-`019_partial_repayments.sql`, `020_bank_reconciliation.sql` and `021_ledger_behaviour.sql` and confirm which are already present. The reimbursement
+`019_partial_repayments.sql`, `020_bank_reconciliation.sql`, `021_ledger_behaviour.sql` and `022_transfer_reversal.sql` and confirm which are already present. The reimbursement
 migration `011_reimbursements.sql` needs autocommit because it adds and then
 uses an enum value. Review transaction behavior per file.
 

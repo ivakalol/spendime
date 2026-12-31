@@ -4,6 +4,7 @@ import { matchedRefundSql } from './spendingLink.js';
 
 export const TRANSACTION_SELECT = `SELECT
   t.id, t.kind, t.method,
+  raw.transfer_group_id AS "transferGroupId",raw.recurring_due_on::text AS "recurringDueOn",
   (SELECT income_months FROM transactions WHERE id=t.id) AS "incomeMonths",
   t.source_account_id AS "sourceAccountId",
   t.destination_account_id AS "destinationAccountId",
@@ -39,6 +40,7 @@ export const TRANSACTION_SELECT = `SELECT
   t.created_at AS "createdAt", t.updated_at AS "updatedAt"`;
 
 const transactionSource = `FROM transaction_spending t
+  JOIN transactions raw ON raw.id=t.id
   LEFT JOIN project_transactions pt ON pt.transaction_id = t.id AND pt.user_id = t.user_id
   LEFT JOIN projects p ON p.id = pt.project_id AND p.user_id = pt.user_id AND p.currency = pt.currency
   LEFT JOIN event_transactions et ON et.transaction_id = t.id AND et.user_id = t.user_id
@@ -100,7 +102,9 @@ export async function listTransactions(client: pg.PoolClient, filters: Transacti
       AND (t.kind = 'expense' OR (t.kind = 'refund' AND NOT ${matchedRefundSql}))`);
   }
   if (filters.search) add("concat_ws(' ',t.description,t.merchant,t.loan_borrower) ILIKE ?", '%' + filters.search.replace(/[\\%_]/g, match => '\\' + match) + '%');
-  if (filters.kind) add('t.kind = ?::transaction_kind', filters.kind);
+  if (filters.kind==='income') conditions.push(`(t.kind='income' OR (raw.remainder_is_income
+    AND app.remaining_repayment(t.amount,t.reimbursement_allocations)>0))`);
+  else if (filters.kind) add('t.kind = ?::transaction_kind', filters.kind);
   if (filters.assetId) add('t.asset_id = ?::uuid', filters.assetId);
   if (filters.liabilityId) add('t.liability_id = ?::uuid', filters.liabilityId);
   values.push(filters.limit, filters.offset);
@@ -162,6 +166,23 @@ export async function updateTransaction(
     ],
   );
   return result.rows[0] ? getTransaction(client, id) : undefined;
+}
+
+// User reversals must detach bank records. Sync and pairing manage their own links.
+export async function reverseTransaction(client:pg.PoolClient,id:string,reason:string|null) {
+  const target=(await client.query('SELECT transfer_group_id FROM transactions WHERE id=$1 AND voided_at IS NULL',[id])).rows[0];
+  if (!target) return false;
+  const group=target.transfer_group_id;
+  const ids=group ? (await client.query('SELECT id FROM transactions WHERE transfer_group_id=$1 ORDER BY id',[group])).rows.map(r=>r.id) : [id];
+  await client.query('SELECT id FROM bank_transactions WHERE ledger_transaction_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',[ids]);
+  if (group) await client.query('DELETE FROM bank_transfer_pairs WHERE id=$1',[group]);
+  await client.query(`UPDATE bank_transactions SET ledger_transaction_id=NULL,match_status='ignored',review_reason=NULL
+    WHERE ledger_transaction_id=ANY($1::uuid[])`,[ids]);
+  for (const entry of ids) {
+    const reversed=await voidTransaction(client,entry,reason);
+    if (!reversed && entry===id) return false;
+  }
+  return true;
 }
 
 export async function voidTransaction(

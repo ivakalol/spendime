@@ -301,7 +301,7 @@ export async function manualMatchCandidates(client: pg.PoolClient, bankTransacti
     JOIN transactions t ON t.user_id=bt.user_id AND t.amount=bt.amount AND t.currency=bt.currency
       AND ((bt.direction='debit' AND t.kind IN ('expense','asset_purchase','liability_payment'))
         OR (bt.direction='credit' AND t.kind IN ('income','refund','reimbursement')))
-      AND t.method IN ('standard','amortized','recurring') AND t.voided_at IS NULL
+      AND t.method IN ('standard','amortized','recurring') AND t.voided_at IS NULL AND t.transfer_group_id IS NULL
       AND (t.occurred_at AT TIME ZONE u.timezone)::date BETWEEN
         bt.occurred_on-$2::integer AND bt.occurred_on+$2::integer
       AND ((bt.direction='debit' AND t.source_account_id=l.account_id AND t.destination_account_id IS NULL)

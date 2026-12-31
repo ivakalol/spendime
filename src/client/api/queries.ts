@@ -40,17 +40,8 @@ export const useEventEntries = (id: string, limit: number, offset: number) => us
   queryKey: [...keys.events, id, 'entries', limit, offset],
   queryFn: () => getData<EventEntry[]>(`/api/events/${id}/entries?limit=${limit}&offset=${offset}`),
 });
-async function assetHistory<T>(path:string) {
-  const first=await apiRequest<PagedEnvelope<T>>(path);
-  while(first.data.length<first.meta.total) {
-    const next=await apiRequest<PagedEnvelope<T>>(path+'&offset='+first.data.length);
-    if(!next.data.length) break;
-    first.data.push(...next.data);
-  }
-  return first;
-}
-export const useAssetContributions = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'contributions'], queryFn: () => assetHistory<AssetContribution>(`/api/assets/${id}/contributions?limit=100`) });
-export const useAssetValuations = (id: string) => useQuery({ queryKey: [...keys.assets, id, 'valuations'], queryFn: () => assetHistory<AssetValuation>(`/api/assets/${id}/valuations?limit=100`) });
+export const useAssetContributions = (id: string, page=0) => useQuery({ queryKey: [...keys.assets, id, 'contributions',page], queryFn: () => apiRequest<PagedEnvelope<AssetContribution>>(`/api/assets/${id}/contributions?limit=25&offset=${page*25}`) });
+export const useAssetValuations = (id: string, page=0) => useQuery({ queryKey: [...keys.assets, id, 'valuations',page], queryFn: () => apiRequest<PagedEnvelope<AssetValuation>>(`/api/assets/${id}/valuations?limit=25&offset=${page*25}`) });
 
 function useDomainMutation<TInput, TResult>(path: string | ((input: TInput) => string), method: string, invalidates: readonly (readonly unknown[])[]) {
   const queryClient = useQueryClient();
@@ -79,7 +70,7 @@ export const useCorrectBankDirection = (id: string) => useDomainMutation<{direct
   `/api/transactions/${id}/bank-direction`, 'PATCH',
   [keys.transactions, keys.accounts, keys.dashboard, keys.projects, keys.events, ['banking']],
 );
-export const useVoidTransaction = () => useDomainMutation<string, void>((id) => `/api/transactions/${id}`, 'DELETE', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects, keys.events, keys.recurring]);
+export const useVoidTransaction = () => useDomainMutation<string, void>((id) => `/api/transactions/${id}`, 'DELETE', [keys.transactions, keys.accounts, keys.dashboard, keys.assets, keys.liabilities, keys.projects, keys.events, keys.recurring,['banking']]);
 export const useBulkAssignTransactions = () => useDomainMutation<BulkTransactionAssignment, void>(
   '/api/transactions/bulk-assign', 'POST', [keys.transactions, keys.dashboard, keys.events, ['banking']],
 );
