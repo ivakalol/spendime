@@ -1,4 +1,3 @@
-import { useInterface } from '../newInterface/Interface';
 import { ArrowLeft, FolderOpen, Link2, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -14,7 +13,6 @@ import { decimalSign, formatExactMoney, moneyInputValue } from '../utils/money';
 const pageSize = 25;
 
 export default function ProjectsPage() {
-  const { isNew } = useInterface();
   const { t } = useLanguage();
   const projects = useProjects();
   const me = useMe();
@@ -33,7 +31,7 @@ export default function ProjectsPage() {
       action={project ? <Button variant="secondary" onClick={() => setEditor(project)}>Edit budget</Button> :
         <Button onClick={() => setEditor('new')}><Plus className="size-4" />{t('New project')}</Button>}
     />
-    {isNew && !project && <div className="xp-related"><Link to="/app/events">{t('Track spending without a budget')} →</Link></div>}
+    {!project && <div className="xp-related"><Link to="/app/events">{t('Track spending without a budget')} →</Link></div>}
     {projects.isPending ? <LoadingState /> :
       projects.isError ? <ErrorState error={projects.error} retry={projects.refetch} /> :
       project ? <ProjectDetails key={project.id} project={project} timezone={me.data?.timezone ?? 'UTC'} /> :
@@ -41,13 +39,13 @@ export default function ProjectsPage() {
         action={<Button variant="secondary" onClick={() => setParams({})}>All projects</Button>} /> :
       projects.data.length === 0 ? <EmptyState icon={<FolderOpen />} title="No projects yet"
         description="Create a project budget, then link purchases you already recorded."
-        action={!isNew && <Button variant="secondary" onClick={() => setEditor('new')}>New project</Button>} /> :
+        action={false} /> :
       <div className="grid gap-3 md:grid-cols-2">
         {projects.data.map(item => <Card key={item.id}>
           <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
             <h2 className="min-w-0 break-words text-lg font-bold">
               <Link className="rounded-md text-brand underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-accent"
-                to={`?project=${item.id}`} translate="no">{item.name}{isNew && " →"}</Link>
+                to={`?project=${item.id}`} translate="no">{item.name}<span aria-hidden="true"> →</span></Link>
             </h2>
             {item.isArchived && <Badge>Archived</Badge>}
           </div>

@@ -12,11 +12,11 @@ import TransactionsPage from '../../src/client/pages/TransactionsPage';
 import RecurringPage from '../../src/client/pages/RecurringPage';
 import LiabilitiesPage from '../../src/client/pages/LiabilitiesPage';
 
-const preference = 'spendime.interface.alex';
+const preference = 'spendime.interface.v2.alex';
 const account = { id: 'wallet', name: 'Wallet', currency: 'EUR', isArchived: false };
-function mount(route = '/app/settings', id = 'alex') {
+function mount(route = '/app/settings', id = 'alex', profile = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
-  client.setQueryData(keys.me, { id, displayName: 'Alex', baseCurrency: 'EUR', timezone: 'UTC', bankingAccess: false });
+  client.setQueryData(keys.me, { id, displayName: 'Alex', baseCurrency: 'EUR', timezone: 'UTC', bankingAccess: false, ...profile });
   for (const archived of [true,false]) {
     client.setQueryData([...keys.accounts, archived], [account, { ...account, id:'reserve',name:'Reserve' }]);
     client.setQueryData([...keys.categories, archived], [
@@ -40,48 +40,32 @@ function mount(route = '/app/settings', id = 'alex') {
 beforeEach(() => { vi.spyOn(window, 'scrollTo').mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); document.documentElement.lang = ''; });
 
-it('defaults to New, switches without saving or resetting pending edits, and isolates users', () => {
-  const fetch = vi.spyOn(globalThis, 'fetch');
-  const first = mount();
-  expect(screen.getByLabelText('New')).toBeChecked();
+it.each(['classic','experimental','old','new','unknown'])('defaults to Experimental once for legacy %s', saved => {
+  localStorage.setItem('spendime.interface.alex',saved);
+  const first=mount();
+  expect(screen.getByLabelText('Experimental')).toBeChecked();
   fireEvent.click(screen.getByRole('switch'));
-  fireEvent.click(screen.getByLabelText('Old'));
-  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked','true');
-  expect(localStorage.getItem(preference)).toBe('old');
-  expect(screen.queryByText('Project budgets')).toBeNull();
-  expect(screen.queryByText('Bank connections')).toBeNull();
-  expect(fetch).not.toHaveBeenCalled();
-  first.unmount();
-  const other = mount('/app/settings','other');
-  expect(screen.getByLabelText('New')).toBeChecked();
-  other.unmount();
-  const again = mount();
-  expect(screen.getByLabelText('Old')).toBeChecked();
   fireEvent.click(screen.getByLabelText('New'));
-  again.unmount();
+  expect(screen.getByRole('switch')).toHaveAttribute('aria-checked','true');
+  expect(localStorage.getItem(preference)).toBe('new');
+  first.unmount();
+  const other=mount('/app/settings','other');
+  expect(screen.getByLabelText('Experimental')).toBeChecked();
+  other.unmount();
   mount();
   expect(screen.getByLabelText('New')).toBeChecked();
-  expect(localStorage.getItem(preference)).toBe('new');
-  expect(screen.getByText('Project budgets')).toBeVisible();
+  fireEvent.click(screen.getByLabelText('Experimental'));
+  expect(localStorage.getItem(preference)).toBe('experimental');
 });
-
-it.each([['classic','Old'],['experimental','New'],['old','Old'],['new','New'],['unknown','New']])(
-  'reads %s as %s without overwriting a saved preference', (saved, label) => {
-    localStorage.setItem(preference, saved);
-    mount();
-    expect(screen.getByLabelText(label)).toBeChecked();
-    expect(localStorage.getItem(preference)).toBe(saved);
-  },
-);
 
 it('falls back safely and explains a temporary choice when storage is denied', () => {
   vi.spyOn(Storage.prototype,'getItem').mockImplementation(() => { throw new Error('denied'); });
   vi.spyOn(Storage.prototype,'setItem').mockImplementation(() => { throw new Error('denied'); });
   mount();
-  expect(screen.getByLabelText('New')).toBeChecked();
-  fireEvent.click(screen.getByLabelText('Old'));
+  expect(screen.getByLabelText('Experimental')).toBeChecked();
+  fireEvent.click(screen.getByLabelText('New'));
   expect(screen.getByText(/Storage is unavailable/)).toBeVisible();
-  expect(screen.getByLabelText('Old')).toBeChecked();
+  expect(screen.getByLabelText('New')).toBeChecked();
 });
 
 it('keeps advanced entries and validates a transfer before posting the exact amount', async () => {
@@ -169,15 +153,54 @@ it('categorizes from filtered Activity and refreshes the results without losing 
   expect(screen.queryByRole('button',{name:'Set category for Food shop'})).toBeNull();
 });
 
-it('keeps the original transaction controls in Old', async () => {
-  localStorage.setItem(preference,'classic');
-  vi.spyOn(globalThis,'fetch').mockResolvedValue(Response.json({
-    data:[{id:'one',description:'Food shop',kind:'expense',amount:'5',currency:'EUR',sourceAccountId:'wallet',occurredAt:'2026-10-04T12:00:00Z'}],meta:{total:1},
+
+it('groups Activity by day with server totals in Experimental and keeps New flat', async () => {
+  const entry = { kind:'expense', currency:'EUR', sourceAccountId:'wallet', categoryId:'food' };
+  const fetch = vi.spyOn(globalThis,'fetch').mockImplementation(async url => Response.json({
+    data:[
+      {...entry,id:'dinner',description:'Dinner',amount:'60',netExpenseAmount:'30',reimbursedAmount:'30',occurredAt:'2026-10-04T18:00:00Z'},
+      {...entry,id:'bread',description:'Bread',amount:'2',netExpenseAmount:'2',occurredAt:'2026-10-04T08:00:00Z'},
+      {...entry,id:'milk',description:'Milk',amount:'3',netExpenseAmount:'3',occurredAt:'2026-10-03T08:00:00Z'},
+    ],
+    meta:{total:3,...(String(url).includes('dayTotals=true')?{days:[{day:'2026-10-04',currency:'EUR',amount:'-62.0000'},{day:'2026-10-03',currency:'EUR',amount:'-9.0000'}]}:{})},
   }));
+  const first = mount('/app/transactions');
+  const days = (await screen.findAllByRole('heading',{level:2})).map(heading => heading.textContent);
+  // The older day continues on the next page, so its total exceeds the visible entry.
+  expect(days).toEqual(['Oct 4, 2026−€62.00','Oct 3, 2026−€9.00']);
+  expect(screen.getByText('−€60.00')).toBeVisible();
+  expect(screen.getByText('Your share: €30.00')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Sort transactions'),{target:{value:'amount'}});
+  await waitFor(() => expect(String(fetch.mock.calls.at(-1)?.[0])).toContain('sort=amount'));
+  expect(String(fetch.mock.calls.at(-1)?.[0])).not.toContain('dayTotals');
+  first.unmount();
+  localStorage.setItem(preference,'new');
   mount('/app/transactions');
-  expect(await screen.findByRole('button',{name:'Edit transaction'})).toBeVisible();
-  expect(screen.queryByRole('searchbox')).toBeNull();
-  expect(screen.queryByRole('button',{name:'Uncategorized'})).toBeNull();
+  expect(await screen.findByText('Paid €60.00 · received back €30.00')).toBeVisible();
+  expect(screen.queryByRole('heading',{level:2,name:/Oct 4/})).toBeNull();
+});
+
+it('pairs bank transfers between different currencies from the entry itself', async () => {
+  let paired: unknown;
+  const row = { currency:'EUR', occurredOn:'2026-10-04', merchant:null };
+  vi.spyOn(globalThis,'fetch').mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/transfers/candidates')) return Response.json({data:[
+      {...row,id:'sent',ledgerId:'one',direction:'debit',amount:'30',accountName:'EUR bank'},
+      {...row,id:'got',ledgerId:'two',direction:'credit',amount:'60',currency:'USD',accountName:'USD bank'},
+    ]});
+    if (init?.method === 'POST') { paired = JSON.parse(String(init.body)); return Response.json({data:{}}); }
+    return Response.json({data:[{id:'one',description:'Own transfer',kind:'expense',amount:'30',currency:'EUR',bankSynced:true,
+      categoryId:'food',sourceAccountId:'wallet',occurredAt:'2026-10-04T12:00:00Z'}],meta:{total:1}});
+  });
+  mount('/app/transactions','alex',{bankingAccess:true,bankingEnabled:true});
+  fireEvent.click(await screen.findByRole('button',{name:'Actions for Own transfer'}));
+  fireEvent.click(await screen.findByText('Between your accounts?'));
+  expect(screen.getByRole('button',{name:'Pair transfer'})).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Money received'),{target:{value:'got'}});
+  expect(screen.getByText(/Both original amounts stay/)).toBeVisible();
+  expect(screen.queryByText(/Record transfer fee/)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Pair transfer'}));
+  await waitFor(() => expect(paired).toEqual({debitId:'sent',creditId:'got'}));
 });
 
 it('reveals the focused field above the sticky actions after a keyboard resize', () => {

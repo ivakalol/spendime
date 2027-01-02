@@ -63,6 +63,7 @@ export interface TransactionFilters {
   assetId: string | undefined;
   liabilityId: string | undefined;
   includeVoided: boolean;
+  dayTotals?: boolean;
   sortSql: string;
   directionSql: 'ASC' | 'DESC';
 }
@@ -107,6 +108,7 @@ export async function listTransactions(client: pg.PoolClient, filters: Transacti
   else if (filters.kind) add('t.kind = ?::transaction_kind', filters.kind);
   if (filters.assetId) add('t.asset_id = ?::uuid', filters.assetId);
   if (filters.liabilityId) add('t.liability_id = ?::uuid', filters.liabilityId);
+  const filterValues = [...values];
   values.push(filters.limit, filters.offset);
   const result = await client.query(
     `${TRANSACTION_SELECT}, count(*) OVER()::integer AS "totalCount"
@@ -116,7 +118,24 @@ export async function listTransactions(client: pg.PoolClient, filters: Transacti
     values,
   );
   const total = result.rows[0]?.totalCount ?? 0;
-  return { items: result.rows.map(({ totalCount: _, ...row }) => row), total };
+  const items = result.rows.map(({ totalCount: _, ...row }) => row);
+  if (!filters.dayTotals || items.length === 0) return { items, total };
+
+  // A day can continue on the next page, so total it from every matching entry.
+  const instants = items.map(item => String(item.occurredAt)).sort();
+  const day = `(t.occurred_at AT TIME ZONE (SELECT timezone FROM users WHERE id=t.user_id))::date`;
+  const bind = (value: unknown) => `$${filterValues.push(value)}`;
+  const account = filters.accountId ? `${bind(filters.accountId)}::uuid` : null;
+  const change = account
+    ? `CASE WHEN t.destination_account_id=${account} THEN t.amount ELSE -t.amount END`
+    : `CASE WHEN t.source_account_id IS NOT NULL AND t.destination_account_id IS NOT NULL THEN 0
+        WHEN t.destination_account_id IS NOT NULL THEN t.amount ELSE -t.amount END`;
+  const days = await client.query(`SELECT ${day}::text AS day,t.currency,sum(${change})::numeric AS amount
+    ${transactionSource} WHERE ${conditions.join(' AND ')} AND t.voided_at IS NULL
+      AND t.occurred_at >= ${bind(instants[0])}::timestamptz-interval '2 days'
+      AND t.occurred_at < ${bind(instants.at(-1))}::timestamptz+interval '2 days'
+    GROUP BY 1,2 ORDER BY 1 DESC,2`, filterValues);
+  return { items, total, days: days.rows };
 }
 
 export async function getTransaction(client: pg.PoolClient, id: string): Promise<any | undefined> {

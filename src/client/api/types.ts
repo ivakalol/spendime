@@ -131,13 +131,16 @@ export interface DashboardData {
   spendingByCategory: Array<{ currency: string; categoryId: string | null; categoryName: string; actualSpending: string }>;
   accountBalances: Array<{ accountId: string; name: string; currency: string; openingBalance: string; currentBalance: string }>;
   trends: {
+    history?: Array<{currency:string; day:string; balance:string}>;
+    lent?: Array<{currency:string; day:string; amount:string}>;
     actualCashFlow: Array<{ currency: string; bucketStartLocal: string; actualSpending: string; actualIncome: string; assetPurchases: string }>;
     utilityImpact: Array<{ currency: string; bucketStartLocal: string; utilityAdjustedCost: string }>;
     assetUnrealizedGainChange: Array<{ currency: string; bucketStartLocal: string; unrealizedGainChange: string }>;
   };
 }
 export interface ApiEnvelope<T> { data: T }
-export interface PagedEnvelope<T> { data: T[]; meta: { limit: number; offset: number; total: number } }
+export interface DayTotal { day: string; currency: string; amount: string }
+export interface PagedEnvelope<T> { data: T[]; meta: { limit: number; offset: number; total: number; days?: DayTotal[] } }
 export interface ApiErrorBody { error?: { code?: string; message?: string; fields?: Array<{ field: string; message: string }> } }
 
 export interface AccountInput { currentBalance?: string; expectedCurrentBalance?: string; name: string; kind: Account['kind']; currency: string; openingBalance: string; institution: string | null; color: string | null; icon: string | null }

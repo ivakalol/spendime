@@ -322,6 +322,67 @@ describe('financial CRUD and analytics with PostgreSQL RLS', () => {
     expect(cash.actualIncome).toBe('100.0000'); // Asset appreciation is not cash income.
   });
 
+  it('totals each Activity day across pages and accounts without counting transfers', async () => {
+    const category=(await agentA.post('/api/categories').send({name:'Day totals',kind:'both'}).expect(201)).body.data.id;
+    const open=async(name:string)=>(await agentA.post('/api/accounts').send({name,kind:'checking',currency:'EUR',openingBalance:'500.00'}).expect(201)).body.data.id;
+    const everyday=await open('Totals everyday'),reserve=await open('Totals reserve');
+    const post=(body:object)=>agentA.post('/api/transactions').send({currency:'EUR',...body}).expect(201);
+    // 22:30 UTC belongs to the next day in Sofia.
+    await post({kind:'expense',sourceAccountId:everyday,categoryId:category,amount:'10.25',occurredAt:'2024-03-04T22:30:00Z'});
+    await post({kind:'expense',sourceAccountId:everyday,categoryId:category,amount:'20.00',occurredAt:'2024-03-05T09:00:00Z'});
+    await post({kind:'income',destinationAccountId:everyday,categoryId:category,amount:'5.00',occurredAt:'2024-03-05T10:00:00Z'});
+    await post({kind:'transfer',sourceAccountId:everyday,destinationAccountId:reserve,amount:'100.00',occurredAt:'2024-03-05T11:00:00Z'});
+    const range='dayTotals=true&from=2024-03-01T00:00:00Z&to=2024-03-10T00:00:00Z';
+    for(const offset of [0,1,3]) {
+      const page=(await agentA.get(`/api/transactions?${range}&limit=1&offset=${offset}`).expect(200)).body;
+      expect(page.data).toHaveLength(1);
+      expect(page.meta.days).toEqual([{day:'2024-03-05',currency:'EUR',amount:'-25.2500'}]);
+    }
+    const days=async(extra:string)=>(await agentA.get(`/api/transactions?${range}${extra}`).expect(200)).body.meta.days;
+    expect(await days(`&accountId=${reserve}`)).toEqual([{day:'2024-03-05',currency:'EUR',amount:'100.0000'}]);
+    expect(await days(`&accountId=${everyday}`)).toEqual([{day:'2024-03-05',currency:'EUR',amount:'-125.2500'}]);
+    expect(await days('&kind=income')).toEqual([{day:'2024-03-05',currency:'EUR',amount:'5.0000'}]);
+    expect(await days('&sort=amount')).toBeUndefined();
+    expect((await agentA.get('/api/transactions?limit=1').expect(200)).body.meta.days).toBeUndefined();
+    expect((await agentB.get(`/api/transactions?${range}`).expect(200)).body).toMatchObject({data:[],meta:{total:0}});
+  });
+
+  it('rebuilds balance and lending history only from recorded dates', async () => {
+    const agent=request.agent(app);
+    const user=(await agent.post('/api/auth/register').send({email:`history-${unique}@example.test`,password,displayName:'History'}).expect(201)).body.data.user.id;
+    try {
+      await pool.query("UPDATE users SET timezone='Europe/Sofia' WHERE id=$1",[user]);
+      const open=async(name:string,openingBalance:string)=>(await agent.post('/api/accounts').send({name,kind:'checking',currency:'EUR',openingBalance}).expect(201)).body.data.id;
+      const main=await open('Main','1000.00'),second=await open('Second','50.00');
+      const post=async(body:object)=>(await agent.post('/api/transactions').send({currency:'EUR',...body}).expect(201)).body.data.id;
+      await post({kind:'expense',sourceAccountId:main,amount:'100.00',occurredAt:'2025-02-10T09:15:00Z'});
+      const loan=await post({kind:'expense',isLending:true,loanBorrower:'Ana',sourceAccountId:main,amount:'80.00',occurredAt:'2025-02-11T09:00:00Z'});
+      await post({kind:'reimbursement',destinationAccountId:main,originalTransactionId:loan,amount:'30.00',occurredAt:'2025-02-12T09:00:00Z'});
+      await post({kind:'transfer',sourceAccountId:main,destinationAccountId:second,amount:'200.00',occurredAt:'2025-02-13T09:00:00Z'});
+      const trends=async(from:string,to:string)=>(await agent.get(`/api/dashboard?timeframe=custom&from=${from}&to=${to}`).expect(200)).body.data.trends;
+      const february=await trends('2025-02-01','2025-02-28');
+      expect(february.history).toEqual([
+        {currency:'EUR',day:'2025-02-10',balance:'900.0000'},
+        {currency:'EUR',day:'2025-02-11',balance:'820.0000'},
+        {currency:'EUR',day:'2025-02-12',balance:'850.0000'},
+        // Second was first used here, so its opening amount joins on this day.
+        {currency:'EUR',day:'2025-02-13',balance:'900.0000'},
+      ]);
+      expect(february.lent).toEqual([
+        {currency:'EUR',day:'2025-02-11',amount:'80.0000'},
+        {currency:'EUR',day:'2025-02-12',amount:'50.0000'},
+      ]);
+      expect((await trends('2025-01-01','2025-01-31')).history).toEqual([]);
+      // Later ranges open with the carried balance, and a single day moves by local hour.
+      expect((await trends('2025-03-01','2025-03-31')).history).toEqual([{currency:'EUR',day:'2025-03-01',balance:'900.0000'}]);
+      expect((await trends('2025-02-10','2025-02-10')).history).toEqual([
+        {currency:'EUR',day:'2025-02-10T00',balance:'1000.0000'},{currency:'EUR',day:'2025-02-10T11',balance:'900.0000'},
+      ]);
+      const today=(await agent.get('/api/dashboard?timeframe=monthly').expect(200)).body.data;
+      expect(today.trends.history.at(-1).balance).toBe(today.balanceTotals[0].balance);
+    } finally { await pool.query('DELETE FROM users WHERE id=$1',[user]); }
+  });
+
   it('deletes a used default category without deleting transactions or recurring payments',async()=>{
     const id=(await agentA.get('/api/categories').expect(200)).body.data.find((item:any)=>item.name==='Healthcare').id;
     const account=(await agentA.post('/api/accounts').send({name:'Category deletion balance',kind:'checking',currency:'EUR',openingBalance:'100.00'}).expect(201)).body.data.id;

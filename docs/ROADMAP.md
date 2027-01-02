@@ -7,7 +7,7 @@ proposals for turning those priorities into observable improvements.
 
 1. **Polish the interface.** Review Home, Quick Add and Transactions together
    on a phone. Align navigation, labels, spacing and primary actions. Check
-   existing shared pages in both interfaces while they remain available.
+   existing shared pages in Experimental and New.
 2. **Make features discoverable.** Ask a friend to add a purchase, find it,
    correct it and locate a less obvious feature such as splitting a repayment.
    Record the first point of confusion. Fix the label, placement or explanation

@@ -150,3 +150,56 @@ summary{cursor:pointer;min-height:44px;font-weight:600;display:list-item}
 }
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:enter .16s ease-out}button{transition:background .12s ease} @keyframes enter{from{transform:translateY(12px);opacity:.5}}}
 @media(forced-colors:active){[aria-pressed=true],[aria-current]{outline:2px solid Highlight}}
+nav button,.tabs button,.caption button,footer button,.row>.link{overflow-wrap:normal}
+.caption button,footer button,.row>.link{flex-shrink:0}
+.tabs button{flex:1 0 auto;padding-inline:2px}
+nav button{white-space:nowrap;padding-inline:0}
+@media(max-width:365px){
+ nav button{flex:1 0 auto}
+ nav{padding-inline:6px}
+ .datebar{gap:0}
+ .datebar .close{flex:0 0 35px}
+ .datebar button:nth-child(2){font-size:13px}
+ .tabs{gap:0}
+}
+@media(min-width:960px){nav button{padding-inline:10px}}
+@media(max-width:599px){
+ .longAccount{display:grid;grid-template-columns:auto 1fr auto;row-gap:4px}
+ .longAccount .icon,.longAccount>svg{grid-row:1/3}
+ .longAccount>svg{grid-column:3}
+ .longAccount strong{grid-column:2;max-width:100%;text-align:left}
+ .metric button{min-height:44px}
+}
+.row>b{text-align:right}
+.row:has(h1){margin-bottom:8px}
+.row:has(h1)>.link{max-width:45%}
+.link:has(svg){gap:6px}
+.hero .balance{max-width:100%}
+.plot{touch-action:pan-y pinch-zoom}
+.legend .row{padding-block:6px;font-size:14px}
+.legend .row i{margin-right:0}
+.legend .row b{margin-left:auto}
+.note .row:last-child{margin-bottom:0}
+.note .row{margin-bottom:5px}
+.note{line-height:1.45}
+.signature{background:#123e39;color:#fffdf8;padding:15px 19px 12px;border-radius:22px}
+.signature button{color:inherit;width:100%}
+.signature button:hover{background:#ffffff12;color:white}
+.signature .balance span{color:#d6f1e4}
+.signature .balance span svg:last-child{margin-left:auto}
+.signature .money{font-size:clamp(28px,8.5vw,41px);margin:7px 0 12px}
+.breakdown{border-top:1px solid #ffffff36;padding-top:5px}
+.position{font-size:14px;min-height:44px;font-weight:450}
+.position svg{color:#a7e6cb;width:17px}
+.position b{margin-left:auto;text-align:right}
+.metric{gap:5px;border:0}
+.metric button{flex:1;flex-direction:column;gap:4px;justify-content:center;min-height:68px;background:#edf1ea;border-radius:14px;font-size:14px;border:0;padding:5px}
+.metric button[aria-pressed=true]{background:#007262;color:white;border:0}
+.metric+.tabs{background:transparent;gap:2px;margin:6px 0 0;padding:0;border-bottom:1px solid var(--line);border-radius:0}
+.metric+.tabs button{border-radius:0;min-height:44px;border-bottom:3px solid transparent}
+.metric+.tabs button[aria-pressed=true]{background:none;color:var(--green);border-color:var(--green)}
+dialog>.row:first-child+.sheetAction:has(svg)+h3{margin-top:22px}
+dialog:has(.menu)>.sheetAction{padding:15px;background:#e8f1e9;border-radius:15px;border:0;gap:12px}
+dialog:has(.menu)>.sheetAction svg:first-child{width:24px;height:24px}
+@media(max-width:365px){.metric button{font-size:12px}.signature{padding:12px}.position{font-size:13px}}
+@media(prefers-reduced-motion:no-preference){.plot svg{animation:enter .18s ease-out}}

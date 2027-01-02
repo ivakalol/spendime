@@ -282,6 +282,11 @@ success.
 
 `GET /api/dashboard?timeframe=custom&from=2025-09-30&to=2026-09-29`
 
+`trends.history` holds the running balance of active accounts as `{ currency, day, balance }`.
+An account counts from its creation or first entry, whichever is earlier. `trends.lent`
+holds outstanding lending as `{ currency, day, amount }`. Both list only days with a change,
+opening with the carried amount. Single-day ranges use `YYYY-MM-DDTHH` hours.
+
 Timeframes are `daily`, `weekly`, `monthly`, `6-month`, and `annual`. `anchor`
 defaults to today's date in the user's configured IANA timezone.
 
@@ -372,6 +377,11 @@ Changing or voiding a repayment immediately recalculates the original expense.
 
 Income can be reclassified as a reimbursement and linked without creating a
 duplicate. Clear `originalTransactionId` when changing back to income.
+`GET /api/transactions?dayTotals=true` adds `meta.days` with `{ day, currency, amount }`
+when sorted by `occurredAt`. Days use the profile timezone. Amounts cover every
+matching entry, including those on other pages. Money in is positive, money out is
+negative and transfers are zero unless `accountId` selects one side.
+
 `GET /api/transactions?kind=expense&search=Happy` searches description and merchant;
 normal pagination applies. `GET /api/transactions?kind=reimbursement` lists repayments.
 Bank reconciliation can match manually recorded repayments to incoming credits.

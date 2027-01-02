@@ -10,6 +10,12 @@ interface Bounds {
   startUtc:string; endUtcExclusive:string;
 }
 
+function addDay(date:string):string {
+  const next=new Date(`${date.slice(0,10)}T12:00:00Z`);
+  next.setUTCDate(next.getUTCDate()+1);
+  return next.toISOString().slice(0,10);
+}
+
 export async function getDashboard(
   client:pg.PoolClient,userId:string,timeframe:Timeframe,anchor?:string,from?:string,to?:string,
 ){
@@ -201,6 +207,47 @@ export async function getDashboard(
   const balanceTotals=(await client.query(`SELECT b.currency,sum(b.current_balance)::numeric AS balance
     FROM account_balances b JOIN accounts a ON a.id=b.account_id WHERE NOT a.is_archived
     GROUP BY b.currency ORDER BY b.currency`)).rows;
+  // Running balance of the accounts that account_balances reports. An account counts
+  // from the day it was first tracked, so earlier dates never show an unknown amount.
+  // Single-day ranges step by hour.
+  const hourly=bounds.endLocalExclusive<=addDay(bounds.startLocal);
+  const history=(await client.query(`
+    WITH movements AS (
+      SELECT a.id,a.currency,t.occurred_at AT TIME ZONE $3 AS at,
+        CASE WHEN t.destination_account_id=a.id THEN t.amount ELSE -t.amount END AS delta
+      FROM accounts a JOIN transactions t ON t.user_id=a.user_id
+        AND a.id IN (t.source_account_id,t.destination_account_id)
+      WHERE NOT a.is_archived AND t.voided_at IS NULL
+    ), changes AS (
+      SELECT a.currency,date_trunc('day',LEAST(a.created_at AT TIME ZONE $3,(SELECT min(at) FROM movements m WHERE m.id=a.id))) AS at,
+        a.opening_balance AS delta
+      FROM accounts a WHERE NOT a.is_archived
+      UNION ALL SELECT currency,at,delta FROM movements
+    ), steps AS (
+      SELECT currency,greatest($1::date::timestamp,date_trunc($4,at)) AS at,sum(delta) AS delta
+      FROM changes WHERE at < $2::date::timestamp GROUP BY 1,2
+    )
+    SELECT currency,to_char(at,$5) AS day,sum(delta) OVER (PARTITION BY currency ORDER BY at)::numeric AS balance
+    FROM steps ORDER BY currency,at`,
+    [bounds.startLocal,bounds.endLocalExclusive,bounds.timezone,hourly?'hour':'day',hourly?'YYYY-MM-DD"T"HH24':'YYYY-MM-DD'])).rows;
+  // Lending outstanding at each date, using the day every repayment arrived.
+  const lent=(await client.query(`
+    WITH changes AS (
+      SELECT currency,occurred_at AT TIME ZONE $3 AS at,amount AS delta
+      FROM transactions WHERE is_lending AND voided_at IS NULL
+      UNION ALL
+      SELECT loan.currency,receipt.occurred_at AT TIME ZONE $3,-share.amount
+      FROM reimbursement_shares share
+        JOIN transactions receipt ON receipt.id=share.repayment_id
+        JOIN transactions loan ON loan.id=share.expense_id
+      WHERE loan.is_lending AND loan.voided_at IS NULL AND receipt.voided_at IS NULL
+    ), steps AS (
+      SELECT currency,greatest($1::date::timestamp,date_trunc($4,at)) AS at,sum(delta) AS delta
+      FROM changes WHERE at < $2::date::timestamp GROUP BY 1,2
+    )
+    SELECT currency,to_char(at,$5) AS day,sum(delta) OVER (PARTITION BY currency ORDER BY at)::numeric AS amount
+    FROM steps ORDER BY currency,at`,
+    [bounds.startLocal,bounds.endLocalExclusive,bounds.timezone,hourly?'hour':'day',hourly?'YYYY-MM-DD"T"HH24':'YYYY-MM-DD'])).rows;
   const moneyLent=(await client.query(`SELECT currency,sum(outstanding_amount)::numeric AS "outstandingAmount",count(*)::integer AS "peoplePayments"
     FROM transaction_spending WHERE is_lending AND voided_at IS NULL AND outstanding_amount>0
     GROUP BY currency ORDER BY currency`)).rows;
@@ -234,6 +281,6 @@ export async function getDashboard(
     ORDER BY due_on, name, id
   `, [bounds.startLocal,bounds.endLocalExclusive,bounds.timezone])).rows;
   return {plannedExpenses,allocatedIncome,moneyLent,timeframe,bounds,comparisonBounds,previousCashFlow,balanceTotals,recentTransactions,cashFlow,utilityImpact,assetSummary,liabilitySummary,
-    spendingByCategory,accountBalances,trends:{actualCashFlow:actualTrend,
+    spendingByCategory,accountBalances,trends:{history,lent,actualCashFlow:actualTrend,
       utilityImpact:utilityTrend,assetUnrealizedGainChange:assetGrowthTrend}};
 }

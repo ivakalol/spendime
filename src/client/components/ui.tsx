@@ -47,8 +47,8 @@ export function Input({ className, placeholder, 'aria-label': ariaLabel, ...prop
 export function Select({ className, children, 'aria-label': ariaLabel, ...props }: SelectHTMLAttributes<HTMLSelectElement>) { const {t}=useLanguage();const field=useContext(FieldContext);return <span className="relative block min-w-0"><select id={field?.id} aria-labelledby={ariaLabel ? undefined : field?.labelId} aria-describedby={field?.describedBy} aria-invalid={field?.invalid || undefined} className={cn('control-press min-h-12 w-full appearance-none rounded-2xl border border-brand/[.14] bg-surface py-2.5 pl-3.5 pr-10 text-base text-ink shadow-[0_1px_0_rgba(255,255,255,.8),inset_0_1px_2px_rgba(18,42,43,.025)] outline-none hover:border-brand/25 focus:border-accent focus:ring-4 focus:ring-accent/10 disabled:cursor-not-allowed disabled:bg-brand/[.035] disabled:text-muted', className)} aria-label={ariaLabel ? t(ariaLabel) : undefined} {...props}>{translateOptions(children,t)}</select><ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" /></span>; }
 export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'positive' | 'negative' | 'info' | 'warning' }) { const {t}=useLanguage();return <span className={cn('inline-flex max-w-full items-center break-words rounded-full px-2.5 py-1 text-xs font-semibold', tone === 'neutral' && 'bg-brand/8 text-muted', tone === 'positive' && 'bg-emerald-50 text-emerald-800', tone === 'negative' && 'bg-rose-50 text-rose-800', tone === 'info' && 'bg-blue-50 text-blue-800', tone === 'warning' && 'bg-amber-50 text-amber-900')}>{translateChildren(children,t)}</span>; }
 export function PageHeader({ eyebrow, title, description, action, translateTitle = true }: { eyebrow?: string; title: string; description?: string; action?: ReactNode; translateTitle?: boolean }) { const {t}=useLanguage();
-  const { isNew } = useInterface();
-  if (isNew) return <header className="xp-heading">
+  const { signedIn, experimental } = useInterface();
+  if (signedIn) return <header className="xp-heading">
     <div><h1 translate={translateTitle ? undefined : 'no'}>{translateTitle ? t(title) : title}</h1>
     {description && <p>{t(description)}</p>}</div>
     {action && <div className="xp-actions">{action}</div>}
@@ -59,7 +59,7 @@ export function ErrorState({ error, retry }: { error: unknown; retry?: () => voi
 export function EmptyState({ icon, title, description, action }: { icon: ReactNode; title: string; description: string; action?: ReactNode }) { const {t}=useLanguage();return <Card className="surface-grid grid place-items-center gap-4 overflow-hidden py-14 text-center"><div className="grid size-14 place-items-center rounded-[1.25rem] bg-brand/[.08] text-brand shadow-sm ring-1 ring-brand/[.07]">{icon}</div><div><h2 className="font-semibold text-ink">{t(title)}</h2><p className="mt-1.5 max-w-sm text-sm leading-relaxed text-muted">{t(description)}</p></div>{action}</Card>; }
 export function Modal({ open, title, description, onClose, children, closeDisabled = false, translateTitle = true }: { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; closeDisabled?: boolean; translateTitle?: boolean }) {
   const {t}=useLanguage();
-  const { isNew } = useInterface();
+  const { signedIn, experimental } = useInterface();
   const panel = useRef<HTMLElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -107,7 +107,7 @@ export function Modal({ open, title, description, onClose, children, closeDisabl
     const resize = () => {
       if (!layer.current) return;
       const visibleViewport = viewport && viewport.scale === 1;
-      if (isNew) {
+      if (signedIn) {
         const keyboard = Boolean(visibleViewport && window.innerHeight - viewport.height > 120);
         layer.current.toggleAttribute('data-keyboard', keyboard);
       }
@@ -116,9 +116,9 @@ export function Modal({ open, title, description, onClose, children, closeDisabl
     };
     resize();
     // The sheet can finish shrinking after the viewport event, especially on iOS.
-    const observer = isNew && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(revealField) : null;
+    const observer = signedIn && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(revealField) : null;
     if (scroll) observer?.observe(scroll);
-    if (isNew) element?.addEventListener('focusin', revealField);
+    if (signedIn) element?.addEventListener('focusin', revealField);
     viewport?.addEventListener('resize', resize);
     viewport?.addEventListener('scroll', resize);
     window.addEventListener('resize', resize);
@@ -134,9 +134,9 @@ export function Modal({ open, title, description, onClose, children, closeDisabl
       if (root) root.inert = originalInert;
       if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
-  }, [open, isNew]);
+  }, [open, signedIn]);
   if (!open) return null;
-  return createPortal(<div ref={layer} className={isNew ? 'xp modal-layer' : 'modal-layer animate-backdrop'} role="presentation" onMouseDown={(event) => { if (!closeDisabled && event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div ref={layer} className={signedIn ? (experimental?'xp modal-layer experimental':'xp modal-layer') : 'modal-layer animate-backdrop'} role="presentation" onMouseDown={(event) => { if (!closeDisabled && event.target === event.currentTarget) onClose(); }}>
     <section ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={description ? descriptionId : undefined} className="modal-panel animate-sheet" data-modal-panel>
       <div className="modal-header">
         <div className="modal-handle" aria-hidden="true" />

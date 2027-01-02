@@ -15,6 +15,10 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Local session files and agent scratch output
+cookies.txt
+.gemini-tmp/
+
 # Tests and editor files
 coverage/
 .idea/

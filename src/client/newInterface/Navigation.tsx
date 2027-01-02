@@ -1,4 +1,5 @@
-import { ArrowLeftRight, CalendarClock, CalendarDays, ChartNoAxesCombined, CircleDollarSign, FolderOpen, House, Landmark, ListChecks, LogOut, Menu, Plus, ReceiptText, Settings, Shapes, WalletCards } from 'lucide-react';
+import { useInterface } from './Interface';
+import { ArrowLeftRight, CalendarClock, CalendarDays, ChartNoAxesCombined, FolderOpen, House, Landmark, ListChecks, LogOut, Menu, Plus, ReceiptText, Settings, Shapes, Wallet, WalletCards } from 'lucide-react';
 import { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useMe } from '../api/queries';
@@ -7,13 +8,14 @@ import { useLanguage } from '../i18n';
 
 export function Navigation({ add, logout }: { add: () => void; logout: () => void }) {
   const { t } = useLanguage();
+  const {experimental}=useInterface();
   const user = useMe().data;
   const [more, setMore] = useState(false);
   const { pathname } = useLocation();
   const daily = [
     { path: '', label: t('Overview'), icon: House },
     { path: 'transactions', label: t('Transactions'), icon: ReceiptText },
-    { path: 'accounts', label: t('Accounts'), icon: WalletCards },
+    { path: 'accounts', label: t('Accounts'), icon: experimental ? Wallet : WalletCards },
   ];
   const settings = { path: 'settings', label: t('Settings'), icon: Settings };
   const groups = [
@@ -50,12 +52,12 @@ export function Navigation({ add, logout }: { add: () => void; logout: () => voi
   </div>;
   const inMore = !daily.some(page => pathname.replace(/\/$/, '') === (page.path ? '/app/' + page.path : '/app'));
   return <>
-    <aside className="xp-sidebar">
-      <div className="xp-brand"><CircleDollarSign aria-hidden="true"/>Spendime</div>
+    {experimental ? <header className="ex-brand"><img src="/brand-mark.svg" width="34" height="34" alt=""/>Spendime</header> : <aside className="xp-sidebar">
+      <div className="xp-brand"><img src="/brand-mark.svg" alt="" width="34" className="bg-white rounded-lg"/>Spendime</div>
       <button className="xp-add" onClick={add}><Plus />{t('Add transaction')}</button>
       <nav aria-label={t('Primary navigation')}>{daily.map(item)}{secondary}</nav>
       <div className="xp-prefs">{item(settings)}{profile}</div>
-    </aside>
+    </aside>}
     <nav className="xp-tabs" aria-label={t('Primary navigation')}>
       {item({...daily[0]!, label:t('Home')})}
       {item({...daily[1]!, label:t('Activity')})}

@@ -8,16 +8,23 @@ token to JavaScript.
 
 ## Interface preference
 
-Signed-in users start in **New**. Settings → Interface switches immediately between
-New and Old on the current device. The client stores only an explicit selection
-under `spendime.interface.<userId>` in local storage. Previous `classic` and
-`experimental` preferences open Old and New respectively. If storage is blocked,
-the choice lasts for the current session and Settings shows a warning.
+Signed-in users start in **Experimental**. Settings → Interface switches
+immediately between Experimental and New on the current device. The client stores
+an explicit selection under `spendime.interface.v2.<userId>` in local storage.
+The earlier `spendime.interface.<userId>` key is ignored, so everyone sees
+Experimental once and later choices are kept. If storage is blocked, the choice
+lasts for the current session and Settings shows a warning.
 
-Both modes use the same routes, query cache, authenticated API and ledger.
-The New shell and its scoped styles live in `src/client/newInterface`. In New,
+Both modes use the same routes, query cache, authenticated API and ledger. The
+shared shell lives in `src/client/newInterface`. Experimental adds
+`ExperimentalHome.tsx`, `components/EntryIcon.tsx` and `experimental.css`.
 Activity can filter uncategorized entries alongside search, dates and account.
 The row action and multi-select both use the same category assignment endpoint.
+
+Experimental Activity requests `dayTotals=true` and groups rows by day. Each row
+shows the amount that moved, with the personal share below it, so rows add up to
+the day. New keeps a flat list and shows the personal share as the main amount.
+Home charts use hours for one day, days up to 89 days and months beyond that.
 
 ## Local development
 
@@ -42,7 +49,7 @@ For a production-equivalent build use `npm run build` then `npm start`, or use
   aggregates. React state is limited to open sheets, form values, filters, and
   navigation.
 - `src/client/pages` is route-lazy-loaded. The authenticated shell provides a
-  desktop sidebar and iPhone-safe bottom navigation with a central Quick Add.
+  desktop navigation and iPhone-safe bottom navigation with a central Quick Add.
 - A global 401 event removes financial cache entries, clears the current user,
   and returns the browser to login. Logout calls the revocation endpoint and
   clears the query cache. No session token is accessible to or persisted by the
@@ -98,8 +105,10 @@ Dynamic Island regions, and the home indicator.
 
 Workbox precaches fingerprinted static assets, but deliberately excludes
 `index.html` and the manifest. Navigations use `NetworkFirst`: while online the
-latest HTML shell wins, while the last successful shell remains an offline
-fallback. Every `/api/*` GET uses `NetworkOnly`; authenticated financial
+latest HTML shell wins, while the last successful shell is used only when the
+network fails. `navigateFallback` must stay `null`. The plugin default expects a
+precached `index.html` and stops the routes from registering. Navigation preload
+stays off because it repeats `/api` navigations, and a bank callback works once. Every `/api/*` GET uses `NetworkOnly`; authenticated financial
 responses are never written to the service-worker cache. Mutations are not
 queued: while offline the UI displays a banner, disables submission, and
 returns a clear error.

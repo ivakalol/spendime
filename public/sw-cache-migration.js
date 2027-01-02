@@ -5,6 +5,8 @@
  * Cookies, storage, IndexedDB, and API data are intentionally untouched.
  */
 self.addEventListener('activate', (event) => {
+  // Earlier workers enabled preload, and the browser keeps that setting across updates.
+  if (self.registration.navigationPreload) event.waitUntil(self.registration.navigationPreload.disable());
   event.waitUntil(
     caches.keys().then(async (cacheNames) => {
       const legacyCacheNames = cacheNames

@@ -22,6 +22,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it('requires a second action before revoking logout and clearing the financial cache', async () => {
   const fetchMock = vi.spyOn(globalThis,'fetch').mockResolvedValue(ok());
   const client = open();
+  await userEvent.click(screen.getByRole('button',{name:'More'}));
   await userEvent.click(screen.getByRole('button',{name:'Sign out',exact:true}));
   expect(fetchMock).not.toHaveBeenCalled();
   expect(client.getQueryData(keys.accounts)).toEqual([{id:'a'}]);
@@ -36,6 +37,7 @@ it('requires a second action before revoking logout and clearing the financial c
 it('cancels confirmation without changing the session', async () => {
   const fetchMock = vi.spyOn(globalThis,'fetch').mockResolvedValue(ok());
   const client = open();
+  await userEvent.click(screen.getByRole('button',{name:'More'}));
   await userEvent.click(screen.getByRole('button',{name:'Sign out',exact:true}));
   await userEvent.click(screen.getByRole('button',{name:'Stay signed in'}));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -57,6 +59,7 @@ it('opens a single confirmation dialog from the mobile More menu', async () => {
 it('keeps the user signed in and offers retry when logout fails', async () => {
   const fetchMock = vi.spyOn(globalThis,'fetch').mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValueOnce(ok());
   const client = open();
+  await userEvent.click(screen.getByRole('button',{name:'More'}));
   await userEvent.click(screen.getByRole('button',{name:'Sign out',exact:true}));
   await userEvent.click(screen.getByRole('button',{name:'Confirm sign out'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('The server could not be reached');

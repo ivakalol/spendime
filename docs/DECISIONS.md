@@ -34,9 +34,12 @@ on the server. See [rollout](banking-owner-rollout.md).
 
 ## 05 · Share one ledger across interfaces
 
-New and Old use the same routes, queries and financial rules. Device preference
-affects presentation. Changes to shared pages can affect both modes.
+Experimental and New use the same routes, queries and financial rules. Device
+preference affects presentation. Changes to shared pages can affect both modes.
 See [frontend](frontend.md).
+
+2 January 2027: Experimental became the default and Old was removed. A new
+versioned preference key moves every user once and respects later choices.
 
 ## 06 · Review existing database upgrades separately
 
@@ -45,3 +48,11 @@ review of missing migrations. The [deployment workflow](../.github/workflows/dep
 checks a fresh schema and the [production script](../scripts/deploy-production.sh)
 checks compatibility. Neither establishes the complete upgrade history of
 an existing database. Follow the [deployment procedure](deployment.md).
+
+## 07 · Show balances only from recorded dates
+
+2 January 2027: an account joins the balance chart on the day it was created or
+on its first entry, whichever is earlier. Showing its opening amount on older
+dates would state a balance nobody recorded. The trade-off is a visible step
+when an existing account is added later. Archived accounts are excluded, as in
+the current total. See [dashboard repository](../src/server/domains/dashboard/repository.ts).

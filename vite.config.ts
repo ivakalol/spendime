@@ -25,8 +25,11 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        navigationPreload: true,
+        // Preload repeats /api navigations. A repeated bank callback fails because its state is single-use.
+        navigationPreload: false,
         importScripts: ['sw-cache-migration.js'],
+        // The default fallback expects a precached index.html and stops every route below from registering.
+        navigateFallback: null,
         // HTML and the manifest must be fetched/revalidated rather than
         // becoming cache-first precache entries. Hashed assets stay precached.
         globIgnores: ['**/index.html', '**/manifest.webmanifest', '**/sw-cache-migration.js'],
@@ -46,7 +49,6 @@ export default defineConfig({
             method: 'GET',
             options: {
               cacheName: 'spendime-navigation-v2',
-              networkTimeoutSeconds: 5,
               cacheableResponse: { statuses: [0, 200] },
               expiration: {
                 maxEntries: 2,

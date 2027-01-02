@@ -1,7 +1,8 @@
 # Spendime interface review
 
 This review records the initial rollout. The screenshots use the original names.
-Experimental is now **New**, the default, and Classic is **Old**.
+Experimental in this record became **New**. Classic became **Old** and was removed.
+Today's default, also called Experimental, is described in [the redesign](EXPERIMENTAL_REDESIGN.md).
 See [Interface preference](frontend.md#interface-preference) for current behavior.
 
 ## Audit and implementation priorities

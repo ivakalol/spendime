@@ -79,6 +79,7 @@
 .xp-toast { position:fixed; bottom:calc(5rem + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); background:#123b39; color:white; border-radius:12px; padding:12px 20px; font-size:.875rem; z-index:var(--z-toast); pointer-events:none; }
 
 /* Overview */
+.xp-content:has(> .xp-busy) { opacity:.6; }
 .xp-overview-title .dashboard-periods { background:#e8ebe4; margin:0; }
 .xp-summary { display:grid; overflow:hidden; background:#fffefa; border:1px solid var(--line); border-radius:18px; margin-bottom:16px; }
 .xp-balance { display:flex; flex-direction:column; justify-content:center; gap:5px; background:linear-gradient(112deg,#123334,#235950); color:white; padding:20px; }
@@ -161,7 +162,7 @@
 .xp-ledger .transaction-row > span { width:36px; height:36px; border-radius:50%; }
 .xp-ledger .transaction-row > span svg { width:18px; }
 .xp-ledger .capitalize { text-transform:none; }
-.xp-ledger .transaction-row a,.xp-expand + div { position:relative; z-index:1; }
+.xp-ledger .transaction-row a,.xp-expand ~ * { position:relative; z-index:1; }
 .xp-expand::before { content:""; position:absolute; inset:0; }
 .xp .xp-ledger .transaction-row:has(.xp-expand:hover) { background:#f1f5f0; border-radius:14px; }
 .xp .xp-ledger .transaction-row:has(.xp-expand:focus-visible) { outline:2px solid #ac4c29; outline-offset:-2px; }

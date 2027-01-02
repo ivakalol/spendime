@@ -122,6 +122,7 @@ const listSchema = paginationSchema.extend({
   assetId: uuidSchema.optional(),
   liabilityId: uuidSchema.optional(),
   includeVoided: z.enum(['true', 'false']).optional().transform((value) => value === 'true'),
+  dayTotals: z.enum(['true', 'false']).optional(),
   sort: z.enum(['occurredAt', 'amount', 'createdAt']).default('occurredAt'),
   direction: z.enum(['asc', 'desc']).default('desc'),
 });
@@ -145,11 +146,11 @@ export function createTransactionsRouter(pool: pg.Pool): Router {
       accountId: query.accountId, categoryId: query.categoryId, kind: query.kind,
       assetId: query.assetId, liabilityId: query.liabilityId, search: query.search, lending: query.lending === 'true' ? true : undefined,
       currency: query.currency, spendingLinkable: query.spendingLinkable === 'true' || query.projectLinkable === 'true',
-      includeVoided: query.includeVoided,
+      includeVoided: query.includeVoided, dayTotals: query.dayTotals === 'true' && query.sort === 'occurredAt',
       sortSql: sortColumns[query.sort],
       directionSql: query.direction === 'asc' ? 'ASC' : 'DESC',
     }));
-    response.json({ data: result.items, meta: { limit: query.limit, offset: query.offset, total: result.total } });
+    response.json({ data: result.items, meta: { limit: query.limit, offset: query.offset, total: result.total, ...(result.days ? { days: result.days } : {}) } });
   });
   router.get('/:id', async (request, response) => {
     const id = uuidSchema.parse(request.params.id);

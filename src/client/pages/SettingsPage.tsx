@@ -2,7 +2,7 @@ import { useInterface } from '../newInterface/Interface';
 import { PanelsTopLeft } from 'lucide-react';
 import { CalendarDays, Check, Globe2, Save, ShieldCheck, UserRound } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useOutletContext } from 'react-router-dom';
 import { budgetMonthWindow } from '../../shared/budgetMonth';
 import { DEFAULT_TIMEZONE } from '../../shared/timezone';
 import { useMe, useSavePreferences } from '../api/queries';
@@ -12,7 +12,8 @@ import { useLanguage, type Language } from '../i18n';
 import { browserTimezone, todayInTimezone } from '../utils/dateTime';
 
 export default function SettingsPage() {
-  const { isNew, choose, temporary } = useInterface();
+  const logout=useOutletContext<(()=>void)|undefined>();
+  const { experimental, choose, temporary } = useInterface();
   const me = useMe(), save = useSavePreferences();
   const { language, setLanguage, t } = useLanguage();
   const [currency, setCurrency] = useState('EUR');
@@ -42,7 +43,7 @@ export default function SettingsPage() {
     customMonthEnabled !== (me.data?.customMonthEnabled ?? false) || monthStartDay !== (me.data?.monthStartDay ?? 1);
   return <>
     <PageHeader eyebrow="Preferences" title="Settings" description="Make Spendime work for the way you manage your money." />
-    <div className={isNew ? 'xp-settings' : 'grid items-start gap-4 sm:gap-5 xl:grid-cols-2'}>
+    <div className="xp-settings">
       <Card>
         <h2 className="flex items-center gap-2 font-bold"><CalendarDays className="size-5 text-accent" />{t('Money & dates')}</h2>
         <form className="mt-5 grid gap-5" onSubmit={event => {
@@ -102,8 +103,8 @@ export default function SettingsPage() {
           <fieldset>
             <legend className="sr-only">{t('Interface')}</legend>
             <div className="flex flex-wrap gap-1 rounded-2xl bg-brand/[.06] p-1">
-              {(['new','old'] as const).map(mode => {
-                const selected = isNew === (mode === 'new');
+              {(['experimental','new'] as const).map(mode => {
+                const selected = experimental === (mode === 'experimental');
                 return <label key={mode} className={`relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-xl px-2 text-sm font-semibold focus-within:ring-2 focus-within:ring-accent ${selected ? 'bg-brand text-white' : 'text-brand'}`}>
                   <input className="sr-only" type="radio" name="interface" value={mode} checked={selected} onChange={event => {
                     const radio = event.currentTarget;
@@ -111,7 +112,7 @@ export default function SettingsPage() {
                     // The device section moves above the form on compact screens.
                     window.requestAnimationFrame?.(() => radio.closest('fieldset')?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' }));
                   }} />
-                  {mode === 'new' ? t('New') : t('Old')}
+                  {mode === 'new' ? t('New') : t('Experimental')}
                 </label>;
               })}
             </div>
@@ -126,6 +127,7 @@ export default function SettingsPage() {
         <Card><h2 className="flex items-center gap-2 font-bold"><ShieldCheck className="size-5 text-accent" />{t('Privacy & security')}</h2>
           <p className="mt-3 text-sm leading-relaxed text-muted">{t('Your financial data belongs to your account. Sign out on shared devices when you are finished.')}</p>
           <div className="mt-3 flex flex-wrap gap-x-5 text-sm"><Link className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4" to="/privacy">{t("Privacy Policy")}</Link><Link className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4" to="/terms">{t("Terms of Service")}</Link></div>
+          {logout&&<Button variant="danger" className="mt-4" onClick={logout}>{t("Sign out")}</Button>}
         </Card>
       </div>
     </div>

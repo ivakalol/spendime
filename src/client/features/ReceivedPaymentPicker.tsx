@@ -6,12 +6,13 @@ import { useLanguage } from '../i18n';
 import { formatExactMoney, formatMoney, moneyInputValue } from '../utils/money';
 import { decimal, units } from '../utils/analytics';
 
-export function ReceivedPaymentPicker({ expense, onSelect, onClose }: { expense: Transaction; onSelect: (item: Transaction) => void; onClose: () => void }) {
+export function ReceivedPaymentPicker({ expense, onSelect, onClose, onNew }: { onNew:()=>void; expense: Transaction; onSelect: (item: Transaction) => void; onClose: () => void }) {
   const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const query = useTransactions(new URLSearchParams({repaymentFor:expense.id,currency:expense.currency,search,limit:'25',offset:String(page*25),sort:'occurredAt',direction:'desc'}));
   return <Modal open title="Choose received payment" description="Select the bank transfer you already received. It will be linked to the expense without adding money twice." onClose={onClose}>
+    <Button className="mb-3 w-full" onClick={onNew}>{t("Record new")}</Button><h3 className="font-bold">{t("Use existing")}</h3>
     <p className="mb-3 font-semibold" translate="no">{expense.isLending ? t('Money lent to {name}',{name:expense.loanBorrower ?? ''}) : expense.description || expense.merchant || t('Expense')} · {formatMoney(expense.amount,expense.currency)}</p>
     <Field label="Search received payments"><Input type="search" value={search} onChange={event=>{setSearch(event.target.value);setPage(0);}} maxLength={120}/></Field>
     {query.isPending && <p role="status">{t('Loading accounts…')}</p>}
@@ -46,6 +47,8 @@ export function ApplyRepayment({ expense, receipt, onClose }: {
     }}>
       <p className="text-sm">{receipt.description || receipt.merchant || t('Money paid back')} · {formatExactMoney(receipt.amount, receipt.currency)}</p>
       <p className="font-semibold">{expense.loanBorrower || expense.description || expense.merchant || t('Expense')} · {money(outstanding)}</p>
+      <p>{t("Available to allocate")} · {money(available)}</p>
+      <p>{t("Already allocated")} · {money(units(receipt.amount)-available)}</p>
       <Field label="Returned for this expense" error={entered > limit ? t('Maximum: {amount}', {amount:money(limit)}) : undefined}>
         <Input inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} required />
       </Field>

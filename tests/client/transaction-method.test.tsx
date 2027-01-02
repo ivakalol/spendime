@@ -48,7 +48,7 @@ describe('editing expense treatment', () => {
     expect(await save(fetchMock)).toMatchObject({kind:'expense',isLending:true,loanBorrower:'Alex',loanDueOn:'2026-12-15',amount:'20.00',sourceAccountId:'a',destinationAccountId:null,categoryId:null,method:'standard'});
   });
   it('shows the remaining balance and repayment status on a loan', () => {
-    render(<TransactionRow item={{...transaction,isLending:true,loanBorrower:'Alex',amount:'100',reimbursedAmount:'40',outstandingAmount:'60'}} timezone="Europe/Sofia" accounts={[account]} categories={[]} onVoid={vi.fn()} onReimburse={vi.fn()}/>);
+    render(<TransactionRow initiallyOpen item={{...transaction,isLending:true,loanBorrower:'Alex',amount:'100',reimbursedAmount:'40',outstandingAmount:'60'}} timezone="Europe/Sofia" accounts={[account]} categories={[]} onVoid={vi.fn()} onReimburse={vi.fn()}/>);
     expect(screen.getByText('Money lent to Alex')).toBeInTheDocument();
     expect(screen.getByText('Partly repaid')).toBeInTheDocument();
     expect(screen.getByText('Still owed to you')).toBeInTheDocument();

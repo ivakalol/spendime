@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import {MemoryRouter} from 'react-router-dom';
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -24,7 +25,7 @@ function mount(){
     if(options?.method==='POST'||options?.method==='PATCH')return {data:{id:'default'}};
     return {data:categories};
   });
-  render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><LanguageProvider><CategoriesPage/></LanguageProvider></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><LanguageProvider><MemoryRouter><CategoriesPage/></MemoryRouter></LanguageProvider></QueryClientProvider>);
 }
 describe('category management',()=>{
   it('saves the chosen order and shows it after refreshing categories',async()=>{

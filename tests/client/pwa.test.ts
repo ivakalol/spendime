@@ -20,6 +20,7 @@ describe('PWA security configuration',()=>{
     expect(source).toContain("'**/index.html'");
     expect(source).toContain('manifest: false');
     expect(source).toContain("cacheName: 'spendime-navigation-v2'");
+    expect(source).toContain('navigateFallback: null');
   });
   it('bypasses the HTTP cache during startup checks and migrates legacy precaches',()=>{
     expect(registration).toContain("updateViaCache: 'none'");
@@ -28,6 +29,10 @@ describe('PWA security configuration',()=>{
     expect(migration).toContain("self.clients.matchAll({ type: 'window' })");
     expect(migration).not.toContain('localStorage');
     expect(migration).not.toContain('cookie');
+  });
+  it('sends single-use bank callbacks once, including on upgraded installations',()=>{
+    expect(source).toContain('navigationPreload: false');
+    expect(migration).toContain('navigationPreload.disable()');
   });
   it('ships install icons at required sizes',()=>{expect(statSync('public/icons/icon-192.png').size).toBeGreaterThan(100);expect(statSync('public/icons/icon-512.png').size).toBeGreaterThan(100);expect(statSync('public/icons/apple-touch-icon.png').size).toBeGreaterThan(100)});
 });

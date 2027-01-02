@@ -16,8 +16,8 @@ whether they can explain the result. Use synthetic amounts in shared notes.
 
 | Surface | Start here | Scope |
 |---|---|---|
-| Signed-in New (default) | [Interface](../src/client/newInterface/Interface.tsx), [styles](../src/client/newInterface/interface.css) | Scope rules to the New shell or its portal. |
-| Signed-in Old | [AppShell](../src/client/components/AppShell.tsx), [base styles](../src/client/styles.css) | Check shared page changes here too. |
+| Signed-in Experimental (default) | [Home](../src/client/ExperimentalHome.tsx), [styles](../src/client/experimental.css) | Scope rules to `.experimental`. It builds on the shared shell. |
+| Signed-in New | [Interface](../src/client/newInterface/Interface.tsx), [shared shell styles](../src/client/newInterface/interface.css) | Changes here reach both modes. |
 | Public pages | [PublicLayout](../src/client/public/PublicLayout.tsx), [public styles](../src/client/public/public.css) | Keep public copy and previews consistent with available features. |
 
 Both signed-in modes share data and routes. The preference is per user on
@@ -27,8 +27,8 @@ the current device. See [frontend](frontend.md) for fallback behavior.
 
 - Use the [Tailwind theme](../tailwind.config.ts) and semantic colors.
   Use canvas behind surface cards, ink for primary text, muted for supporting
-  text and brand for emphasis. New overrides accent and muted and defines a
-  green action color. Keep the Inter/system sans stack.
+  text and brand for emphasis. Signed-in screens override accent and muted and
+  define a green action color. Keep the Inter/system sans stack.
 - Compose [shared controls](../src/client/components/ui.tsx). Card supplies
   responsive padding and rounded corners. Use Field with Input or Select for
   associated labels and errors. Use Button variants for hierarchy and Modal
@@ -47,7 +47,6 @@ navigation clearance, safe areas, scrollable dialogs, keyboard focus and
 return focus after closing. Check both languages and both affected modes.
 Use `npm run test:client` alongside visual checks.
 
-Historical references show [New phone](experimental-screens/experimental-390-home.png),
-[New desktop](experimental-screens/experimental-1440-home.png) and
-[Old desktop](experimental-screens/classic-1440-home.png). Earlier filenames
-use Experimental and Classic. Verify current behavior in the running app.
+Current references are in [implemented](implemented/home.png), next to the
+approved [prototype](redesign/home.png). Files under `experimental-screens`
+show earlier interfaces under their original names.

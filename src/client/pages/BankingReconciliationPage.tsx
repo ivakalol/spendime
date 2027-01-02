@@ -1,4 +1,3 @@
-import { useInterface } from '../newInterface/Interface';
 import { useLanguage } from '../i18n';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -18,7 +17,6 @@ const get = async <T,>(path:string) => (await apiRequest<ApiEnvelope<T>>(path)).
 const post = async (path:string, body?:unknown) => apiRequest(path,{method:'POST',...(body===undefined?{}:jsonBody(body))});
 
 export default function BankingReconciliationPage() {
-  const { isNew } = useInterface();
   const { t } = useLanguage();
 
   const qc=useQueryClient();
@@ -36,7 +34,7 @@ export default function BankingReconciliationPage() {
   const existing=connections.data?.flatMap(connection=>connection.accounts.filter(link=>link.linkMode==='existing'||(production&&link.linkMode==='new')))??[];
   return <>
     <PageHeader eyebrow="Open banking" title="Bank reconciliation" description="Keep your manual history and start bank imports from today, or review historical items individually. Changes to previously imported entries always need review." />
-    {isNew && Boolean(reviews.data?.length) && <a className="xp-link mr-5" href="#bank-queue">{t('Items needing review')} ↓</a>}
+    {Boolean(reviews.data?.length) && <a className="xp-link mr-5" href="#bank-queue">{t('Items needing review')} ↓</a>}
     <Link to="/app/banking" className="mb-5 inline-flex min-h-11 items-center text-sm font-semibold text-brand underline">{t("Back to Banking")}</Link>
     {notice&&<Card className="mb-4"><p role="status" className="text-sm">{t(notice)}</p></Card>}
     {connections.isPending||reviews.isPending?<LoadingState/>:connections.isError?<ErrorState error={connections.error} retry={()=>connections.refetch()}/>:reviews.isError?<ErrorState error={reviews.error} retry={()=>reviews.refetch()}/>:<>
@@ -49,7 +47,7 @@ export default function BankingReconciliationPage() {
           {!link.automaticPostAfter&&<><p className="mt-3 text-sm text-muted">{t("Match a manual entry or post each historical movement below. Once the first bank sync is complete and none remain, enable automatic posting for later booking dates.")}</p><Button className="mt-3" disabled={!link.lastSyncedAt||unresolved>0||complete.isPending} onClick={()=>complete.mutate(link.id)}>{t("Complete initial review")}</Button><FormError error={complete.error}/></>}
         </Card>;
       })}
-      <Card><h2 id={isNew ? 'bank-queue' : undefined} tabIndex={isNew ? -1 : undefined} className="font-bold">{t("Items needing review")}</h2>{reviews.data?.length?reviews.data.slice(0,25).map(item=><ReviewRow key={item.id} item={item} refresh={refresh}/>):<p className="mt-3 text-sm text-muted">{t("No bank movements need review.")}</p>}</Card>
+      <Card><h2 id={'bank-queue'} tabIndex={-1} className="font-bold">{t("Items needing review")}</h2>{reviews.data?.length?reviews.data.slice(0,25).map(item=><ReviewRow key={item.id} item={item} refresh={refresh}/>):<p className="mt-3 text-sm text-muted">{t("No bank movements need review.")}</p>}</Card>
     {(page>0 || (reviews.data?.length??0)>25) && <div className="flex justify-between"><Button disabled={!page} onClick={()=>setPage(page-1)}>{t('Previous')}</Button><Button disabled={(reviews.data?.length??0)<=25} onClick={()=>setPage(page+1)}>{t('Next')}</Button></div>}
     </>}
   </>;

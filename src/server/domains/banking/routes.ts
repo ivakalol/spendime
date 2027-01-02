@@ -342,7 +342,7 @@ export function createBankingRouter(pool: pg.Pool, config: AppConfig, provider?:
 
   router.get('/transfers/candidates', async (request,response) => {
     const data = await inUserTransaction(pool,request,async (client) =>
-      (await client.query(`SELECT bt.id,bt.direction,bt.amount,bt.currency,bt.occurred_on::text AS "occurredOn",
+      (await client.query(`SELECT bt.id,bt.ledger_transaction_id AS "ledgerId",bt.direction,bt.amount,bt.currency,bt.occurred_on::text AS "occurredOn",
         bt.merchant,l.name AS "accountName" FROM bank_transactions bt
         JOIN bank_account_links l ON l.id=bt.bank_account_link_id
         JOIN transactions t ON t.id=bt.ledger_transaction_id
