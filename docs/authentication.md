@@ -1,7 +1,8 @@
 # Authentication architecture
 
 Spendime uses opaque, revocable server-side sessions. It does not expose a JWT
-to browser JavaScript and stores nothing in `localStorage`.
+to browser JavaScript. Session credentials stay out of `localStorage`.
+The client can store non-secret preferences such as the interface selection.
 
 ## Passwords
 

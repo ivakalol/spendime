@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spendime · Experimental preview</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#123638;--green:#00796d;--paper:#fffdf8;--line:#e4e6df;--soft:#eff2eb;--mute:#536968}
+body{margin:0;color:var(--ink);background:var(--paper);font:15px/1.4 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0}
+button{cursor:pointer;font-weight:600}button:hover{color:var(--green);background:#e8f4ec}button:focus-visible{outline:3px solid #bd5b23}
+header,main,footer{max-width:1120px;margin:auto;padding:0 5%}
+header,.row,.end,nav,button,summary{display:flex;align-items:center;gap:9px}
+header,.row,nav{justify-content:space-between}
+header{height:74px}header b{font-size:21px;letter-spacing:-.9px;display:flex;align-items:center;gap:8px;margin-right:auto}
+.logo{width:28px;height:28px;background:var(--ink);border-radius:50% 50% 50% 6px;display:grid;place-items:center;transform:rotate(-12deg)}
+.logo:after{content:'';width:15px;height:5px;border-block:3px solid #a8edc4;transform:skew(-22deg)}
+header button,.chip{font-size:13px;border-radius:22px;padding:0 10px}
+svg{display:block}button svg,.icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1,h2,p{margin:0}h2{font-size:19px;letter-spacing:-.55px;line-height:1.2}
+small,.muted,label{font-size:13px;color:var(--mute);font-weight:500}small{display:block}
+.money{font-size:clamp(32px,9vw,44px);font-weight:650;letter-spacing:-1.6px;line-height:1.15;overflow-wrap:anywhere}
+.balance{display:block;text-align:left;margin:6px 0 2px}
+.balance span{display:flex;align-items:center;gap:5px;margin-bottom:4px;color:var(--mute);font-size:14px}
+section{padding:18px 0;border-top:1px solid var(--line)}
+.hero{border:0;padding:0 0 18px}
+.tabs{display:flex;border-radius:14px;background:var(--soft);padding:3px;margin:12px 0 8px}
+.tabs button{flex:1;justify-content:center;min-height:40px;border-radius:11px;font-size:13px}
+.tabs [aria-pressed=true],.primary,.primary:hover{color:white;background:var(--ink)}
+.chart{width:100%;height:146px;margin-top:8px}
+.axis{font-size:12px;color:var(--mute)}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px}
+.summary button{display:block;text-align:left;overflow-wrap:anywhere;font-size:16px}
+.summary button:last-child{text-align:right}.summary button:nth-child(2){text-align:center}
+.pie{display:grid;grid-template-columns:41% 1fr;align-items:center;gap:5%;margin:12px 0 0}
+.ring{position:relative}.ring svg{width:100%}.ring div{position:absolute;inset:0;display:grid;align-content:center;text-align:center;pointer-events:none;font-size:clamp(14px,4vw,18px)}
+.legend button,.item{width:100%;font-size:14px;text-align:left;border-radius:10px}
+.legend button{gap:7px}.legend b,.item strong{margin-left:auto}.legend button[aria-pressed=true],.chip{background:#dff4e9;color:#075e50}
+i{width:10px;height:10px;border-radius:4px;flex:none}
+.item{padding:11px 0;border-bottom:1px solid var(--line);font-size:15px}
+.icon{display:grid;place-items:center;background:var(--soft);border-radius:15px;height:42px;width:42px;flex:none}
+.pos,.link{color:var(--green)}.link{font-size:14px}
+nav{position:fixed;bottom:0;left:0;right:0;background:var(--paper);border-top:1px solid var(--line);padding:8px 3% max(8px,env(safe-area-inset-bottom));z-index:2}
+nav button{flex:1;flex-direction:column;justify-content:center;gap:3px;font-size:12px;color:var(--mute)}
+nav button:first-child{color:var(--green)}nav .primary{flex:0 0 50px;height:50px;border-radius:18px}
+footer{padding-bottom:100px;font-size:12px;color:var(--mute)}
+dialog{background:var(--paper);color:inherit;border:0;border-radius:26px 26px 0 0;padding:16px 22px 26px;width:min(100%,440px);max-width:100%;margin:auto auto 0;max-height:92dvh}
+dialog::backdrop{background:#0b262959}
+dialog p,dialog .row{margin-bottom:14px}
+dialog .primary{width:100%;justify-content:center;border-radius:15px;min-height:50px;margin-top:15px}
+dialog label{display:block;margin:10px 0}
+input,select{display:block;width:100%;border:1px solid #b5c5bd;border-radius:12px;padding:10px;color:var(--ink);font-size:16px;margin-top:5px}
+.note{padding:14px;background:var(--soft);border-radius:15px;font-size:14px;margin-top:16px}
+.close{justify-content:center;width:44px}
+@media(min-width:600px){main,header,footer{max-width:590px}dialog{margin:auto;border-radius:26px}.chart{height:200px}}
+@media(min-width:960px){main,header,footer{max-width:1220px;padding-inline:5%}header{height:92px}nav{position:static;border:0;gap:16px;padding:0;margin-right:20px}nav button{flex-direction:row;font-size:15px;padding:0 10px}nav .primary{order:6;height:44px;border-radius:14px}main{display:grid;grid-template-columns:1.3fr 1fr;column-gap:6%;align-items:start}.left{grid-row:span 2}.chart{height:264px}.pie{margin-bottom:12px}.summary button{font-size:19px}.hero{padding-top:12px}section{padding:24px 0}.right section:first-child{border:0}footer{padding-top:30px}}
+@media(max-width:365px){.legend button,.axis,.tabs button{font-size:12px}.legend button{gap:4px}.pie{grid-template-columns:37% 1fr;gap:3%}.ring div{font-size:12px}.summary button{font-size:14px}h2{font-size:17px}nav{gap:3px}nav button{font-size:11px}}
+
+@media(max-width:599px){
+header{height:58px}.hero{padding-bottom:6px}.balance{margin:0}.hero .link{min-height:40px}
+section{padding:10px 0}.tabs{margin:5px 0}.chart{height:124px;margin:0}.summary{margin-top:8px}
+.pie{margin:6px 0}.row .link{max-width:48%}
+}
+</style>
+<header></header><main></main><footer></footer><dialog></dialog>
+<script>
+const $=s=>document.querySelector(s), modal=$('dialog')
+const paths={
+ home:'M3 10 12 3 21 10V21H15V14H9V21H3Z',list:'M5 3V21L8 19 12 21 16 19 19 21V3L16 5 12 3 8 5Z M9 10H15 M9 14H13',
+ plus:'M4 12H20 M12 4V20',wallet:'M21 7H3Q2 4 5 4H18V7 M3 7V20H21V7 M21 12H15V16H21',
+ more:'M4 6H20 M4 12H20 M4 18H20',next:'M9 6L15 12 9 18',x:'M6 6L18 18 M18 6L6 18',
+ food:'M4 3V10Q8 14 12 10V3 M8 3V21 M20 21V3Q15 6 16 14H20',
+ bag:'M4 8H20L21 21H3Z M8 10V7Q8 0 16 5V10',train:'M5 17V4H19V17Z M5 11H19 M8 17L5 21 M16 17L19 21 M8 14H9 M15 14H16',
+ in:'M19 5L5 19 M5 8V19H16',reset:'M4 5V11H10 M4 11A8 8 0 1 1 6 18'}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'
+let bg=false, period=2, flow=false, filter=-1, usd=false, linked=false, extra=[]
+const t=(a,b)=>bg?b:a
+const labels=()=>t(['Home','Groceries','Dining','Travel','Income','Paid back'],['Дом','Храна','Заведения','Пътувания','Доходи','Върнати пари'])
+const colors=['#008678','#e1913e','#8469be','#4381c0']
+const money=n=>new Intl.NumberFormat(bg?'bg-BG':'en-IE',{style:'currency',currency:usd?'USD':'EUR',minimumFractionDigits:n%100?2:0,maximumFractionDigits:2}).format(n/100)
+const date=d=>new Date(Date.UTC(2026,0,d)).toLocaleDateString(bg?'bg-BG':'en-GB',{month:'short',day:'numeric',timeZone:'UTC'})
+const cash=()=>t('Cash','В брой'), bank=()=>t('Everyday','Основна сметка')
+function records(){
+ if(usd)return []
+ let rows=[]
+ for(let m=0;m<12;m++){
+ const d=Date.UTC(2026,m,1)/86400000-Date.UTC(2026,0,1)/86400000
+ for(let [day,cat,amount,name] of [[2,4,1250+m*10,t('Salary','Заплата')],[4,0,-580,t('Rent','Наем')],[8,1,-85-m,'Fresh Market'],[11,3,-48,t('Train tickets','Билети за влак')],[15,4,220,t('Design work','Дизайн')],[18,2,-45,'Bistro 12'],[20,1,-74,'Market Hall'],[24,3,-52,t('Fuel','Гориво')],[26,1,-32,'Lidl'],[27,2,-18,'Café Roma']])
+ rows.push({d:d+day,c:cat,v:amount*100,n:name})
+ }
+ return rows.concat([{d:365,c:linked?5:4,v:1500,n:'Mira',h:19},{d:365,c:1,v:-2850,n:'Fresh Market',h:10},{d:365,c:2,v:-6000,n:t('Dinner with Mira','Вечеря с Мира'),dinner:true,h:18}],extra).sort((a,b)=>a.d-b.d||(a.h||12)-(b.h||12))
+}
+const sum=a=>a.reduce((s,r)=>s+r.v,0), cat=r=>r.c===5?2:r.c
+const start=()=>[365,359,335,182,1][period]
+const rows=()=>records().filter(r=>r.d>=start())
+const opening=()=>usd?4500:32000
+const balance=()=>opening()+sum(records())
+const received=()=>sum(records().filter(r=>r.c===5))
+const action=(text,fn,cls='',attrs='')=>'<button class="'+cls+'" onclick="'+fn+'" '+attrs+'>'+text+'</button>'
+const pair=(a,b)=>'<div class="row"><span>'+a+'</span><b>'+b+'</b></div>'
+const title=(a,b='')=>'<div class="row"><h2>'+a+'</h2>'+b+'</div>'
+function chart(){
+ const count=[24,7,31,6,12][period], data=Array.from({length:count},()=>[])
+ for(const r of rows())data[period===0?r.h:period<=2?r.d-start():new Date(Date.UTC(2026,0,r.d)).getUTCMonth()-(period===3?6:0)].push(r)
+ let v=balance()-sum(rows()),values=[v],bars=[]
+ for(let group of data){
+ v+=sum(group);values.push(v)
+ bars.push([sum(group.filter(r=>r.c===4)),-sum(group.filter(r=>r.c!==4))])
+ }
+ let low=flow?Math.min(0,...bars.flat()):Math.min(...values), high=flow?Math.max(0,...bars.flat()):Math.max(...values)
+ if(low===high){low-=100;high+=100}
+ const y=n=>128-112*(n-low)/(high-low), w=305/count
+ if(flow&&bars.every(b=>b.every(v=>v===0)))return '<p class=note>'+t('No activity in this period.','Няма движения за периода.')+'</p>';let svg=''
+ for(let val of [high,Math.round((high+low)/2),low]){
+ svg+='<path stroke="#dbe3db" stroke-dasharray="3 4" d="M0 '+y(val)+'H305"/>'
+ }
+ let path='M0 '+y(values[0])+values.slice(1).map((v,i)=>' H'+(i+1)*w+' V'+y(v)).join('')
+ if(!flow)svg+='<path fill="#dff3ea" opacity=".8" d="'+path+' V140 H0Z"/><path fill="none" stroke="#00796d" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-width="2.6" d="'+path+'"/><circle cx="305" cy="'+y(balance())+'" r="4" fill="#00796d"/>'
+ else bars.forEach((b,i)=>b.forEach((n,j)=>svg+='<rect x="'+(i*w+w*(.1+.4*j))+'" y="'+Math.min(y(n),y(0))+'" width="'+w*.36+'" height="'+Math.abs(y(n)-y(0))+'" fill="'+(j?'#bd6327':'#00796d')+'"/>'))
+ return '<div style="display:flex;align-items:stretch;gap:12px"><svg aria-hidden="true" class="chart" viewBox="0 0 312 144" preserveAspectRatio="none">'+svg+'</svg><div class="axis" style="display:flex;flex-direction:column;justify-content:space-between;padding:14px 0;text-align:right"><span>'+money(high)+'</span><span>'+money(low)+'</span></div></div><div class="row axis"><span>'+(period?date(start()):'00:00')+'</span><span>'+(flow?'<span style="color:#00796d">'+t('Income','Доходи')+'</span> · <span style="color:#9a4c13">'+t('Spending','Разходи')+'</span>':'2026')+'</span><span>'+(period?date(365):'24:00')+'</span></div>'
+}
+
+function choose(c){filter=filter===c?-1:c;render()}
+function pie(total){
+ if(!total)return '<p class="note">'+t('No spending in this period.','Няма разходи за периода.')+'</p>'
+ let offset=0, rings='', legend=''
+ colors.forEach((color,c)=>{
+ const value=-sum(rows().filter(r=>cat(r)===c))
+ if(!value)return
+ let percent=value/total*100
+ rings+='<circle onclick="choose('+c+')" style="cursor:pointer" opacity="'+(filter<0||filter===c?1:.32)+'" transform="rotate(-90 60 60)" cx="60" cy="60" r="49" pathLength="100" fill="none" stroke="'+color+'" stroke-width="16" stroke-dasharray="'+(percent-.55)+' 100" stroke-dashoffset="'+(-offset)+'"/>'
+ offset+=percent
+ legend+=action('<i style="background:'+color+'"></i>'+labels()[c]+'<b>'+money(value)+'</b>','choose('+c+')','','aria-pressed="'+(filter===c)+'"')
+ })
+ return '<div class="pie"><div class="ring"><svg aria-hidden="true" viewBox="0 0 120 120">'+rings+'</svg><div><small>'+t('Spent','Разходи')+'</small><b>'+money(total)+'</b></div></div><div class="legend">'+legend+'</div></div>'
+}
+function activity(a){
+ return a.slice().reverse().map(r=>action('<span class="icon" style="color:'+(colors[cat(r)]||'#00796d')+'">'+icon(['home','bag','food','train','in','in'][r.c])+'</span><span>'+r.n+'<small>'+date(r.d)+' · '+labels()[r.c]+'</small></span><strong class="'+(r.v>0?'pos':'')+'">'+(r.v>0?'+':'')+money(r.v)+'</strong>','detail('+records().findIndex(x=>x.d===r.d&&x.h===r.h&&x.n===r.n&&x.v===r.v&&x.c===r.c&&x.id===r.id)+')','item')).join('')||'<p class="note">'+t('No entries here yet.','Все още няма записи.')+'</p>'
+}
+function render(){
+ document.documentElement.lang=bg?'bg':'en'
+ $('header').innerHTML='<b><span class="logo"></span>Spendime</b><nav>'+['home','list','plus','wallet','more'].map((k,i)=>action(icon(k)+t(['Home','Activity','','Accounts','More'],['Начало','Движения','','Сметки','Още'])[i],['window.scrollTo(0,0)','list()','add()','accounts()','more()'][i],i===2?'primary':'',i===2?'aria-label="'+t('Add','Добави')+'"':'')).join('')+'</nav>'+action(bg?'EN':'БГ','bg=!bg;render()')+action(icon('reset'),'reset()','close','aria-label="'+t('Reset demo','Отначало')+'"')
+ const income=sum(rows().filter(r=>r.c===4)),spent=income-sum(rows())
+ const filtered=rows().filter(r=>filter<0||cat(r)===filter)
+ $('main').innerHTML='<div class="left"><section class="hero">'+action('<span>'+t('Current balance','Наличност сега')+' · '+(usd?'USD':'EUR')+icon('next')+'</span><div class="money">'+money(balance())+'</div>','accounts()','balance')+action((usd?t('View EUR accounts','Към сметките в EUR'):t('Also in USD','Също в USD')+' · $45')+icon('next'),'usd=!usd;filter=-1;render()','link')+'</section><section>'+
+ title(flow?t('Income and spending','Доходи и разходи'):t('Money over time','Наличност'),action(flow?t('Balance','Наличност'):t('In & out','Приходи и разходи'),'flow=!flow;render()','link'))+
+ '<div class="tabs">'+t(['Day','Week','Month','6 mo','Year'],['Ден','Седмица','Месец','6 мес.','Година']).map((l,i)=>action(l,'period='+i+';filter=-1;render()','','aria-pressed="'+(i===period)+'"')).join('')+'</div>'+chart()+
+ '<div class="summary">'+[income,spent,income-spent].map((v,i)=>action('<small>'+t(['Income','Spending','Difference'],['Доходи','Разходи','Разлика'])[i]+'</small>'+money(v),'list('+i+')')).join('')+'</div></section></div><div class="right"><section>'+
+ title(t('Where your money went','За какво харчите'))+pie(spent)+'</section><section id="recent">'+title(t('Recent activity','Последни движения'),action(t('See all','Всички'),'list(3)','link'))+
+ (filter<0?'':action(labels()[filter]+' '+icon('x'),'choose(-1)','chip'))+activity(filtered.slice(-4))+'</section></div>'
+ $('footer').textContent=t('Experimental preview · Fictional data · 31 Dec 2026 · Reset with ↺','Пробна версия · Примерни данни · 31 дек. 2026 г. · ↺ за начало')
+}
+function reset(){period=2;filter=-1;flow=usd=linked=false;extra=[];render()}
+function openSheet(name,content){
+ modal.innerHTML=title(name,action(icon('x'),'modal.close()','close','aria-label="'+t('Close','Затвори')+'"'))+content
+ if(!modal.open)modal.showModal()
+ modal.scrollTop=0
+}
+function list(i=2){
+ openSheet(t(['Income','Spending','Activity','Activity'],['Доходи','Разходи','Движения','Движения'])[i],'<p>'+date(start())+' – '+date(365)+(i===3&&filter>=0?' · '+labels()[filter]:'')+'</p>'+activity(rows().filter(r=>i===0?r.c===4:i===1?r.c!==4:i===3&&filter>=0?cat(r)===filter:true)))
+}
+function accounts(){
+ const coins=10000+sum(extra.filter(r=>r.cash))
+ openSheet(t('Accounts','Сметки'),(usd?pair('Travel',money(balance())):pair(bank(),money(balance()-coins))+pair(cash(),money(coins)))+action(usd?'EUR →':'USD →','usd=!usd;filter=-1;render();accounts()','link'))
+}
+function more(){openSheet(t('More','Още'),'<p>'+t('Proposed menu · Preview only','Предложено меню · Само за преглед')+'</p>'+t(['Plan','Regular payments · Budgets · Events','Track','Money owed to me · Debts · Investments','Manage','Categories · Settings · Help'],['Планиране','Редовни плащания · Бюджети · Събития','Проследяване','Дължат ми · Дългове · Инвестиции','Управление','Категории · Настройки · Помощ']).map((a,i)=>i%2?'<p>'+a+'</p>':'<b>'+a+'</b>').join(''))}
+function detail(i){
+ let r=records()[i]
+ let back=received(), left=6000-back
+ openSheet(r.n,'<p class="muted">'+date(r.d)+' · '+(r.cash?cash():bank())+' · '+labels()[r.c]+'</p><p class="money">'+money(r.v)+'</p>'+
+ (r.dinner?pair(t('You paid','Платихте'),money(6000))+pair(t('Received back','Върнаха ви'),money(back))+pair(t('Your spending','Вашият разход'),money(left))+
+ (left?action(t('Someone paid me back','Върнаха ми пари'),'pay(false)','primary'):'')+
+ (back?'<div class="note">'+t('Linked payments','Свързани плащания')+'</div>'+activity(records().filter(x=>x.c===5)):''):
+ r.c===5?'<p>'+t('Reduces spending on dinner.','Намалява разхода за вечерята.')+'</p>'+action(t('Open dinner','Към вечерята'),'dinner()','link'):
+ '<p>'+labels()[r.c]+' · '+money(Math.abs(r.v))+'</p>')+
+ (r.id?action(r.c===5?t('Undo this repayment','Отмени това връщане'):t('Undo entry','Отмени записа'),'undo('+r.id+')','link'):'')+
+ (r.n==='Mira'&&linked?action(t('Unlink and restore income','Отдели като доход'),'linked=false;render();dinner()','link'):''))
+}
+function undo(id){let pay=extra.find(r=>r.id===id).c===5;extra=extra.filter(r=>r.id!==id);render();if(pay)dinner();else modal.close()}
+function dinner(){detail(records().findIndex(r=>r.dinner))}
+function add(){
+ if(usd)return openSheet('USD',action(t('Try adding a EUR purchase','Пробвайте покупка в EUR'),'usd=false;filter=-1;render();add()','primary'))
+ entry(false)
+}
+function pay(existing){
+ if(!existing)return entry(true)
+ const possible=!linked&&received()<=4500
+ openSheet(t('Already recorded','Вече е записано'),'<p>'+t('Linking keeps your balance unchanged and removes this amount from income.','Сумата ще се приспадне от доходите. Наличността няма да се промени.')+'</p>'+
+ (possible?action('Mira · '+date(365)+' · +'+money(1500),'linked=true;render();dinner()','primary'):'<p>'+t('No matching payments.','Няма подходящи плащания.')+'</p>')+action(t('Record a new payment','Запиши ново плащане'),'pay(false)','link'))
+}
+function entry(repay){
+ let left=6000-received()
+ openSheet(repay?t('Someone paid me back','Върнаха ми пари'):t('New expense','Нов разход'),
+ (repay?'<p>'+t('Dinner with Mira','Вечеря с Мира')+' · '+money(6000)+'</p>'+pair(t('Already received','Вече получихте'),money(received()))+action(t('Link an existing payment','Избери вече записано плащане')+icon('next'),'pay(true)','link'):'')+
+ '<form><label>'+t('Amount in EUR','Сума в EUR')+'<input id="amount" required inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" value="'+(repay?Math.min(2000,left)/100:'')+'"></label><label>'+(repay?t('Received in','Къде получихте парите?'):t('Paid from','Платено от'))+'<select id="account"><option>'+bank()+'</option><option>'+cash()+'</option></select></label>'+
+ (repay?'':'<label>'+t('Category','Категория')+'<select id="category">'+labels().slice(0,4).map(n=>'<option>'+n+'</option>').join('')+'</select></label>')+
+ '<label>'+t('Date','Дата')+'<input required type="date" min="2026-12-'+(repay?'31':'01')+'" max="2026-12-31" value="2026-12-31" id="day"></label><div class="note" aria-live="polite"></div><button class="primary">'+t('Save','Запази')+'</button></form>')
+ const amount=$('#amount'),form=$('form')
+ function preview(){
+ const v=Math.round(Number(amount.value.replace(',','.'))*100)
+ let valid=Number.isSafeInteger(v)&&v>0&&(!repay||v<=left)
+ form.querySelector('button').disabled=!valid
+
+ form.querySelector('.note').textContent=!valid?(repay?t('Enter up to ','Въведете сума до ')+money(left):t('Enter an amount','Въведете сума')):repay?t('Your share after this payment is ','След плащането вашият разход ще е ')+money(left-v)+t('. Balance increases by ','. Наличността се увеличава с ')+money(v):t('Balance after purchase ','Наличност след покупката ')+money(balance()-v)
+ return valid?v:0
+ }
+ form.oninput=preview;preview()
+ form.onsubmit=e=>{
+ e.preventDefault();let v=preview();if(!v)return
+ let c=repay?5:$('#category').selectedIndex
+ extra.push({id:Date.now(),d:334+Number($('#day').value.slice(-2)),h:20,c,v:repay?v:-v,n:repay?t('Dinner repayment','Върнати пари за вечерята'):labels()[c],cash:$('#account').selectedIndex===1})
+ filter=-1;render();if(repay)dinner();else detail(records().findIndex(r=>r.id===extra.at(-1).id))
+ }
+}
+render()
+</script></html>
